@@ -87,6 +87,14 @@ test('duplicate IDs are flagged on cards and rows', () => {
   assert.equal(list.byClass('duplicate-note').length, 2);
 });
 
+test('unanswered questions: a count on the card and the row, nothing without any', () => {
+  const asked = { ...view, tasks: view.tasks.slice(0, 2).map((t, i) => ({ ...t, openQuestions: i === 0 ? 2 : 0 })) };
+  for (const root of [renderBoard(doc, asked, boardColumns(asked, asked.tasks), { selected: null }), renderList(doc, asked, asked.tasks, { sort: null, selected: null })]) {
+    assertSafe(root);
+    assert.deepEqual(root.byClass('open-questions').map((e) => [e.textContent, e.attrs.get('aria-label')]), [['? 2', 'Unanswered questions: 2']]);
+  }
+});
+
 test('board with nothing to show says so', () => {
   const root = renderBoard(doc, view, boardColumns(view, []), { selected: null });
   assert.equal(root.byClass('empty')[0]!.textContent, view.strings.noTasks);

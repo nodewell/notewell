@@ -8,7 +8,16 @@ Notable changes in each Notewell release. While the version is below 1.0, a mino
   - Tasks with questions (`backlog task ask`) can be edited again: they were shown read-only. Their questions and answers appear in the details and in search.
   - Changes record what the 2.x CLI records: when the status, assignee, labels or content last changed (`field_updated_at`), and status changes and checked items (`workflow_history`).
   - Moving a task to the final status while acceptance criteria or Definition of Done items are unchecked asks first.
-  - The details show a task's decisions.
+  - Changing the assignees of an assigned task asks first.
+  - The details show a task's decisions. Cards and list rows show how many questions wait for an answer.
+- **Backlog**: an open board follows changes it missed before.
+  - When `backlog/` or a folder in it is a link, changes made by the CLI or git show at once, not only after switching windows.
+  - On Windows, a workspace opened with an upper-case drive letter (`code C:\work`) follows changes made outside VS Code.
+  - Task files that change together with `config.yml` are read too.
+- **Backlog**: matches the CLI in cases where it did not, in 1.x projects too.
+  - A task that depends on an ID several task files have is shown as blocked, even when one of them is done.
+  - Zero-padded IDs name the same task: `TASK-007` is `TASK-7`.
+  - Tasks on an archived milestone show its title, and a milestone written by its number or title is grouped with its ID in the filter.
 
 ## 0.9.0 — 2026-11-24
 

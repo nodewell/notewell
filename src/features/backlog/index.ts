@@ -2,6 +2,7 @@
 // open command and its entry points (command palette, status bar, Explorer context menu on a
 // project's task folder, editor title of a task file), and registering Backlog folders by hand.
 import * as vscode from 'vscode';
+import { linkTarget } from './link-target.ts';
 import { BACKLOG_VIEW_TYPE, BacklogPanels, backlogSettings, showLoading } from './panel.ts';
 import { backlogFolder, BacklogProjects, pathId, projectUri, type BacklogProject, type RegisteredFolder } from './project.ts';
 import { messages } from './strings.ts';
@@ -167,6 +168,7 @@ export function registerBacklog(context: vscode.ExtensionContext): void {
       registered: registeredFolders,
       onDidChangeRegistered: registeredChanged.event,
       onMissingRegistered: (entry) => void vscode.window.showWarningMessage(messages.registeredWithoutConfig(entry)),
+      linkTarget,
     }).then((created) => {
       // Turned off while the first scan ran: nothing stays running.
       if (!backlogSettings().enabled) {

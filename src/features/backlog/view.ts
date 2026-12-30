@@ -13,8 +13,9 @@ export interface TaskSummary {
   readonly priority: string | null;
   readonly labels: readonly string[];
   readonly assignees: readonly string[];
+  /** The milestone's ID, or the value as written when it names none. */
   readonly milestone: string | null;
-  /** Title from milestones/, or null when not found. */
+  /** Title from milestones/ or archive/milestones/, or null when not found. */
   readonly milestoneTitle: string | null;
   readonly parent: string | null;
   readonly subtaskCount: number;
@@ -22,6 +23,8 @@ export interface TaskSummary {
   readonly ac: { readonly done: number; readonly total: number } | null;
   /** Dependency IDs that are missing or not in the done status. */
   readonly blockedBy: readonly string[];
+  /** Questions waiting for an answer (Backlog.md 2.x); missing from an older extension host. */
+  readonly openQuestions?: number;
   /** Another task file has the same ID (backlog.md 3.1). */
   readonly duplicateId: boolean;
   /** The text search looks in, lower-cased without whitespace (backlog.md 4.3). */
@@ -203,6 +206,7 @@ export const DEFAULT_STRINGS = {
   blocked: 'Blocked',
   blockedBy: 'Blocked by {0}',
   subtaskCount: '{0} subtasks',
+  openQuestions: 'Unanswered questions: {0}',
   duplicateId: 'Another task file has this ID.',
   priorityHigh: 'High',
   priorityMedium: 'Medium',

@@ -3,7 +3,7 @@
 import { createElementFactory, type DomDocument, type DomElement } from '../../../webview/dom.ts';
 import type { BacklogView, TaskSummary } from '../view.ts';
 import { format, type SortColumn, type SortState } from './filters.ts';
-import { appendAll, priorityBadge, renderLabels } from './render-board.ts';
+import { appendAll, priorityBadge, renderLabels, renderOpenQuestions } from './render-board.ts';
 
 export interface ListState {
   readonly sort: SortState | null;
@@ -54,6 +54,8 @@ export function renderList<E extends DomElement<E>>(doc: DomDocument<E>, view: B
   const row = (task: TaskSummary, index: number): E => {
     const selected = task.path === state.selected;
     const title = el('td', { className: 'col-title' }, el('span', { className: 'row-title', text: task.title === '' ? task.id : task.title, attrs: { dir: 'auto' } }));
+    const questions = renderOpenQuestions(doc, task, s);
+    if (questions !== null) title.append(questions);
     if (task.duplicateId) title.append(el('span', { className: 'duplicate', text: '!', attrs: { 'aria-hidden': 'true' } }));
     if (task.labels.length > 0) title.append(renderLabels(doc, task.labels));
     if (task.duplicateId) title.append(el('div', { className: 'duplicate-note', text: s.duplicateId }));

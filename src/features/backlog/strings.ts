@@ -36,6 +36,7 @@ export function viewStrings(): ViewStrings {
     blocked: vscode.l10n.t('Blocked'),
     blockedBy: vscode.l10n.t('Blocked by {0}'),
     subtaskCount: vscode.l10n.t('{0} subtasks'),
+    openQuestions: vscode.l10n.t('Unanswered questions: {0}'),
     duplicateId: vscode.l10n.t('Another task file has this ID.'),
     priorityHigh: vscode.l10n.t('High'),
     priorityMedium: vscode.l10n.t('Medium'),
@@ -139,6 +140,11 @@ export const messages = {
       ...(dod === '' ? [] : [vscode.l10n.t('Unchecked Definition of Done items: {0}.', dod)]),
       vscode.l10n.t('Move to "{0}" anyway?', uiMessageArg(status)),
     ].join(' '),
+  reassign: (id: string, holders: string, next: string) =>
+    next === ''
+      ? vscode.l10n.t('{0} is assigned to {1}. Remove the assignment?', uiMessageArg(id), uiMessageArg(holders))
+      : vscode.l10n.t('{0} is assigned to {1}. Change the assignment to {2}?', uiMessageArg(id), uiMessageArg(holders), uiMessageArg(next)),
+  changeAssignee: () => vscode.l10n.t('Change Assignee'),
   moveAnyway: () => vscode.l10n.t('Move Anyway'),
   disabled: () => vscode.l10n.t('The Notewell Backlog feature is turned off (notewell.backlog.enabled).'),
   noProject: () => vscode.l10n.t('No Backlog.md project was found in this workspace.'),

@@ -16,7 +16,7 @@ registerHooks({
 
 const fake = await import('./fake-vscode.ts');
 const { BacklogProjects } = await import('../../../src/features/backlog/project.ts');
-const { buildIndex } = await import('../../../src/features/backlog/task-index.ts');
+const { buildIndex, readMilestone } = await import('../../../src/features/backlog/task-index.ts');
 const { DEFAULT_CONFIG } = await import('../../../src/features/backlog/config.ts');
 
 const ROOT = '/ws';
@@ -44,10 +44,11 @@ function expected() {
   const under = (dir: string) =>
     [...fake.files].filter(([p]) => p.startsWith(`${ROOT}/backlog/${dir}/`) && p.endsWith('.md') && !p.slice(`${ROOT}/backlog/${dir}/`.length).includes('/')).map(([p, text]) => ({ path: p.slice(ROOT.length + 1), text }));
   const index = buildIndex(under('tasks'), under('milestones'), DEFAULT_CONFIG, [...under('archive/tasks'), ...under('completed')]);
+  const archivedMilestones = under('archive/milestones').map((f) => readMilestone(f.path, f.text, true)).filter((m) => m !== null);
   return {
     tasks: index.tasks.map((t) => `${t.path}|${t.id}|${t.data.title}|${t.data.dependencies.join(',')}`).sort(),
     unreadable: index.unreadable.map((u) => `${u.path}|${u.reason}`).sort(),
-    milestones: index.milestones.map((m) => `${m.id}|${m.title}`).sort(),
+    milestones: [...index.milestones, ...archivedMilestones].map((m) => `${m.id}|${m.title}|${m.archived}`).sort(),
     archived: [...index.archived.entries()].map(([k, list]) => `${k}|${list.map((t) => `${t.path}:${t.data.status}`).join(',')}`).sort(),
   };
 }
@@ -57,7 +58,7 @@ function actual(projects: Awaited<ReturnType<typeof BacklogProjects.create>>) {
   return {
     tasks: index.tasks.map((t) => `${t.path}|${t.id}|${t.data.title}|${t.data.dependencies.join(',')}`).sort(),
     unreadable: index.unreadable.map((u) => `${u.path}|${u.reason}`).sort(),
-    milestones: index.milestones.map((m) => `${m.id}|${m.title}`).sort(),
+    milestones: [...index.milestones, ...index.archivedMilestones].map((m) => `${m.id}|${m.title}|${m.archived}`).sort(),
     archived: [...index.archived.entries()].map(([k, list]) => `${k}|${list.map((t) => `${t.path}:${t.data.status}`).join(',')}`).sort(),
   };
 }
@@ -80,7 +81,7 @@ type Event = { kind: 'create' | 'change' | 'delete'; path: string };
 function change(r: ReturnType<typeof rng>, n: number): Event[] {
   const tasks = [...fake.files.keys()].filter((p) => p.includes('/backlog/tasks/'));
   const path = r.pick(tasks.length > 0 ? tasks : [`${ROOT}/backlog/tasks/task-1 - T.md`]);
-  switch (r.int(8)) {
+  switch (r.int(9)) {
     case 0: {
       const created = `${ROOT}/backlog/tasks/task-${100 + n} - New.md`;
       fake.files.set(created, task(`TASK-${100 + n}`, `New ${n}`, r.chance(0.5) ? ['dependencies:', '  - TASK-1'] : []));
@@ -116,6 +117,16 @@ function change(r: ReturnType<typeof rng>, n: number): Event[] {
       const m = `${ROOT}/backlog/milestones/m-${n} - M.md`;
       fake.files.set(m, `---\nid: m-${n}\ntitle: Milestone ${n}\n---\n`);
       return [{ kind: 'create', path: m }];
+    }
+    case 7: {
+      // `backlog milestone archive`: moved to archive/milestones/.
+      const active = [...fake.files.keys()].filter((p) => p.includes('/backlog/milestones/'));
+      if (active.length === 0) return [];
+      const from = r.pick(active);
+      const to = from.replace('/backlog/milestones/', '/backlog/archive/milestones/');
+      fake.files.set(to, fake.files.get(from)!);
+      fake.files.delete(from);
+      return [{ kind: 'delete', path: from }, { kind: 'create', path: to }];
     }
     case 6: {
       // `backlog task restore`: an archived task goes back to the board under the same name.

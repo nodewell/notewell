@@ -55,7 +55,10 @@ test('panel writes only through applyEdit or workspace.fs.writeFile, to an index
   assert.doesNotMatch(panel, /\.save\(/, 'no document.save');
   assert.doesNotMatch(panel, /\.fs\.(?!stat\b|readFile\b|writeFile\b|isWritableFileSystem\b)\w+/, 'workspace.fs: stat, readFile, writeFile and isWritableFileSystem only');
   assert.doesNotMatch(panel, /\b(appendFile|createWriteStream|unlink|rmdir|mkdir|createDirectory|rename)\s*\(/);
-  for (const { path, text } of backlog) assert.doesNotMatch(text, /from\s+['"](node:)?fs(\/promises)?['"]/, path);
+  // Node's fs only to resolve a link (link-target.ts): `realpath` and nothing else of it.
+  const links = textOf('link-target.ts');
+  assert.deepEqual(links.match(/import .*fs.*/g), ["import { realpath } from 'node:fs/promises';"]);
+  for (const { path, text } of backlog) if (path !== 'features/backlog/link-target.ts') assert.doesNotMatch(text, /from\s+['"](node:)?fs(\/promises)?['"]/, path);
   // Both writes take `uri` from taskUri(path), which only resolves readable task files of the index.
   const write = panel.slice(panel.indexOf('write: async (path'), panel.indexOf('statuses: () =>'));
   assert.match(write, /const uri = taskUri\(path\);\s*if \(uri === undefined\) return 'stale';/);
@@ -87,7 +90,7 @@ test('no network, process or dynamic code APIs', () => {
 });
 
 test('pure modules do not import vscode', () => {
-  const adapters = new Set(['project.ts', 'panel.ts', 'index.ts', 'strings.ts'].map((n) => `features/backlog/${n}`));
+  const adapters = new Set(['project.ts', 'panel.ts', 'index.ts', 'strings.ts', 'link-target.ts'].map((n) => `features/backlog/${n}`));
   for (const { path, text } of backlog) {
     if (adapters.has(path)) continue;
     assert.doesNotMatch(text, /from\s+['"]vscode['"]/, path);

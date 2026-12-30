@@ -1,7 +1,7 @@
 // View models for the Backlog webview (view.ts) from the task index. Pure.
 import type { BacklogConfig } from './config.ts';
-import type { Checklist, TaskData, TaskFile } from './task-file.ts';
-import { archivedWithId, compareTaskIds, idKey, milestoneTitle, priorityRank, tasksWithId, type IndexedTask, type TaskIndex } from './task-index.ts';
+import { openQuestionCount, type Checklist, type TaskData, type TaskFile } from './task-file.ts';
+import { archivedWithId, compareTaskIds, findMilestone, idKey, priorityRank, tasksWithId, type IndexedTask, type TaskIndex } from './task-index.ts';
 import type { BacklogView, ChecklistView, ReadOnlyNotice, TaskDetail, TaskRef, TaskSummary, ViewStrings } from './view.ts';
 import { frontmatterProblemLine, strayMarkerLine } from './write-guard.ts';
 import { fieldOf, type Field } from './yaml-lite.ts';
@@ -25,10 +25,14 @@ function isDone(config: BacklogConfig, stored: string | null): boolean {
   return done !== undefined && displayStatus(config, stored).status === done;
 }
 
-/** A dependency is met when a task with that ID, on the board or archived, is done (backlog.md 3.1). */
+/**
+ * A dependency is met when the one task with that ID, on the board or archived, is done. An ID
+ * that several files claim names no task, as for the CLI: it stays unmet (backlog.md 3.1).
+ */
 function dependencyMet(index: TaskIndex, id: string): boolean {
   const { config } = index;
-  return tasksWithId(index, id).some((t) => isDone(config, t.data.status)) || archivedWithId(index, id).some((t) => isDone(config, t.data.status));
+  const claims = [...tasksWithId(index, id), ...archivedWithId(index, id)];
+  return claims.length === 1 && isDone(config, claims[0].data.status);
 }
 
 /** Shape checks per parsed file: an indexed task keeps its object until the file changes. */
@@ -92,6 +96,7 @@ function summary(index: TaskIndex, task: IndexedTask, readOnly: ReadOnlyNotice |
   const d = task.data;
   const { status, known } = displayStatus(config, d.status);
   const items = d.ac?.items ?? [];
+  const milestone = findMilestone(index, d.milestone);
   return {
     path: task.path,
     id: task.id,
@@ -101,13 +106,14 @@ function summary(index: TaskIndex, task: IndexedTask, readOnly: ReadOnlyNotice |
     priority: d.priority,
     labels: d.labels,
     assignees: d.assignees,
-    milestone: d.milestone,
-    milestoneTitle: milestoneTitle(index, d.milestone),
+    milestone: milestone?.id ?? d.milestone,
+    milestoneTitle: milestone?.title ?? null,
     parent: d.parent,
     subtaskCount: index.children.get(idKey(task.id, config.taskPrefix))?.length ?? 0,
     ordinal: d.ordinal,
     ac: items.length === 0 ? null : { done: items.filter((i) => i.checked).length, total: items.length },
     blockedBy: d.dependencies.filter((dep) => !dependencyMet(index, dep)),
+    openQuestions: openQuestionCount(d.questions),
     duplicateId: tasksWithId(index, task.id).length > 1,
     searchText: searchText(task.id, d),
     created: d.created,
@@ -230,6 +236,7 @@ export function buildTaskDetail(index: TaskIndex, path: string, writable = true)
   const readOnly = readOnlyNotice(task, archived, writable);
   const editable = readOnly === null;
   const key = idKey(task.id, index.config.taskPrefix);
+  const milestone = findMilestone(index, d.milestone);
   const boardRef = (t: IndexedTask): TaskRef => asRef(index, t, false);
 
   return {
@@ -244,8 +251,8 @@ export function buildTaskDetail(index: TaskIndex, path: string, writable = true)
     reporter: d.reporter,
     assignees: d.assignees,
     labels: d.labels,
-    milestone: d.milestone,
-    milestoneTitle: milestoneTitle(index, d.milestone),
+    milestone: milestone?.id ?? d.milestone,
+    milestoneTitle: milestone?.title ?? null,
     due: d.due,
     created: d.created,
     updated: d.updated,

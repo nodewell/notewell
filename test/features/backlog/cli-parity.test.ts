@@ -89,7 +89,8 @@ test('archived dependencies: the final status follows the config; bare numbers a
   const config = { ...DEFAULT_CONFIG, statuses: ['Todo', 'Doing', 'Shipped'] };
   const files: SourceFile[] = [
     { path: 'backlog/tasks/task-10.md', text: task('TASK-10', ['dependencies:', '  - 1', '  - task-2', '  - TASK-3']) },
-    // TASK-3 is on the board (not done) and also archived (done): met, and the board copy is shown.
+    // TASK-3 is on the board (not done) and also archived (done): the ID names no one task,
+    // so it is unmet (CLI 1.57.4 and 2.1.1: isBlocked), and the board copy is shown.
     { path: 'backlog/tasks/task-3.md', text: withStatus('TASK-3', 'Doing', 'On the board') },
   ];
   const archived: SourceFile[] = [
@@ -99,7 +100,7 @@ test('archived dependencies: the final status follows the config; bare numbers a
   ];
   const index = buildIndex(files, [], config, archived);
   const view = buildBacklogView(index, config, 'demo', DEFAULT_STRINGS);
-  assert.deepEqual(view.tasks.find((t) => t.id === 'TASK-10')!.blockedBy, ['task-2'], '"Done" is not final here');
+  assert.deepEqual(view.tasks.find((t) => t.id === 'TASK-10')!.blockedBy, ['task-2', 'TASK-3'], '"Done" is not final here');
   const detail = buildTaskDetail(index, 'backlog/tasks/task-10.md')!;
   assert.deepEqual(detail.dependencies.map((d) => [d.id, d.path, d.title, d.status, d.archived]), [
     ['1', 'backlog/archive/tasks/task-1.md', 'Task TASK-1', 'Shipped', true],
@@ -108,7 +109,7 @@ test('archived dependencies: the final status follows the config; bare numbers a
   ]);
 });
 
-test('archived tasks with one ID: met when any is done; the first by path is shown; unreadable ones are ignored', () => {
+test('archived tasks with one ID: unmet even when one is done (as the CLI); the first by path is shown; unreadable ones are ignored', () => {
   const files: SourceFile[] = [{ path: 'backlog/tasks/task-10.md', text: task('TASK-10', ['dependencies:', '  - TASK-1', '  - TASK-2']) }];
   const archived: SourceFile[] = [
     { path: 'backlog/completed/task-1.md', text: withStatus('TASK-1', 'Done', 'Old copy') },
@@ -116,7 +117,7 @@ test('archived tasks with one ID: met when any is done; the first by path is sho
     { path: 'backlog/archive/tasks/task-2.md', text: 'no frontmatter, id: TASK-2' },
   ];
   const index = buildIndex(files, [], DEFAULT_CONFIG, archived);
-  assert.deepEqual(buildBacklogView(index, DEFAULT_CONFIG, 'demo', DEFAULT_STRINGS).tasks[0].blockedBy, ['TASK-2']);
+  assert.deepEqual(buildBacklogView(index, DEFAULT_CONFIG, 'demo', DEFAULT_STRINGS).tasks[0].blockedBy, ['TASK-1', 'TASK-2']);
   assert.deepEqual(buildTaskDetail(index, 'backlog/tasks/task-10.md')!.dependencies[0], { id: 'TASK-1', path: 'backlog/archive/tasks/task-1.md', title: 'New copy', status: 'To Do', archived: true });
   assert.deepEqual(index.unreadable, [], 'archived files never show as unreadable tasks');
 });

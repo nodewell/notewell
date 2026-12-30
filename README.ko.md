@@ -97,7 +97,7 @@ frontmatter에 `kanban-plugin:` 키가 있는 Markdown 파일은 보드로 열�
 - 변경은 해당 줄만 고치고 Backlog.md CLI처럼 `updated_date`도 고치므로 CLI와 공식 브라우저가 같은 파일을 그대로 읽습니다. 제목을 바꾸면 CLI처럼 작업 파일 이름도 바뀝니다. 패널에서 **Ctrl+Z**를 누르면 그 패널에서 한 마지막 변경을 되돌립니다. 그사이 작업 파일이 바뀌었으면 변경을 거부하고 다시 그립니다.
 - **레이아웃**: 상세 보기는 보드·목록 아래(기본) 또는 오른쪽에 열립니다. 툴바 버튼으로 바꿉니다 (`notewell.backlog.detailPosition`). 사이의 스플리터를 끌거나, 포커스한 뒤 화살표 키로 크기를 조절하고, 더블클릭하면 기본 크기로 돌아갑니다.
 - **다른 위치의 프로젝트**: 워크스페이스 폴더 루트에 있지 않은 Backlog.md 폴더는 **Notewell: Backlog 폴더 추가…** 또는 탐색기 폴더 메뉴의 **Backlog 폴더로 등록**으로 추가합니다 (`notewell.backlog.projects`에 저장).
-- **Backlog.md 2.x 프로젝트**: 2.x CLI가 남기는 변경 시각과 작업 이력을 함께 기록하고, 작업에 달린 질문과 답을 보여 줍니다 (묻고 답하는 것은 CLI로). 체크하지 않은 항목이 있는 작업을 마지막 상태로 옮기면 먼저 묻습니다.
+- **Backlog.md 2.x 프로젝트**: 2.x CLI가 남기는 변경 시각과 작업 이력을 함께 기록하고, 작업에 달린 질문과 답을 보여 주고 카드에 답하지 않은 질문 수를 표시합니다 (묻고 답하는 것은 CLI로). 체크하지 않은 항목이 있는 작업을 마지막 상태로 옮기거나 이미 있는 담당자를 바꾸면 먼저 묻습니다.
 - 작업 만들기·보관·완료 처리, 초안, 문서, 결정, 통계는 Backlog.md CLI에 맡깁니다.
 
 설정: `notewell.backlog.enabled`, `notewell.backlog.saveOnEdit`, `notewell.backlog.detailPosition`, `notewell.backlog.projects`.

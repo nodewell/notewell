@@ -813,6 +813,22 @@ body.vscode-high-contrast-light .card:hover {
   font-size: 11px;
 }
 
+/* Questions waiting for an answer: a solid outline in the text color, so it stands out from both. */
+.open-questions {
+  padding: 0 6px;
+  border: 1px solid var(--nw-fg);
+  color: var(--nw-fg);
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.row-title + .open-questions {
+  margin-left: 6px;
+}
+
 /* Read-only card (backlog.md 4.4): a dashed outline, unlike the priority badges beside it. */
 .card-read-only {
   padding: 0 6px;

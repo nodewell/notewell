@@ -43,6 +43,58 @@ async function setup(files: Record<string, string>, folders: string[]) {
   return { projects, warnings, changes: () => changes };
 }
 
+test('Windows: events that spell the drive letter in another case than the workspace are followed', { skip: process.platform !== 'win32' }, () => {
+  const uri = (path: string) => fake.Uri.file(path) as never;
+  assert.equal(projectPath(uri('/C:/ws'), uri('/c:/ws/backlog/tasks/Task-1.md')), 'backlog/tasks/Task-1.md');
+  assert.equal(projectPath(uri('/C:/ws'), uri('/c:/ws2/a.md')), undefined);
+});
+
+test('a config and task files that change at once (a 2.x upgrade): both are read', async () => {
+  const { projects } = await setup(fixtureFiles('/ws', 'backlog'), ['/ws']);
+  try {
+    const path = `/ws/${TASK1}`;
+    fake.files.set(path, fake.files.get(path)!.replace('title: Set up the build', 'title: Upgraded'));
+    fake.files.set('/ws/backlog/config.yml', `${fake.files.get('/ws/backlog/config.yml')}backlog_data_version: "v2.0.2"\n`);
+    fake.fireWatcher('change', path);
+    fake.fireWatcher('change', '/ws/backlog/config.yml');
+    await settle();
+    assert.equal(projects.projects[0].config.dataV2, true);
+    assert.equal(projects.projects[0].index.byPath.get(TASK1)?.data.title, 'Upgraded');
+  } finally {
+    projects.dispose();
+  }
+});
+
+test('a linked Backlog folder: changes reported only where it leads are read, folders made later included', async () => {
+  await setup(fixtureFiles('/ws', 'backlog'), ['/ws']).then(({ projects }) => projects.dispose());
+  const before = fake.watcherCount();
+  const projects = await BacklogProjects.create({
+    onBrokenConfig: () => undefined,
+    linkTarget: async (folder) =>
+      folder.path === '/ws/backlog' ? (fake.Uri.file('/real/backlog') as never) : folder.path === '/real/backlog/milestones' ? (fake.Uri.file('/other/ms') as never) : undefined,
+  });
+  try {
+    const done = '/ws/backlog/completed/task-3 - Ship-it.md';
+    fake.files.set(done, fake.files.get('/ws/backlog/tasks/task-3 - Ship-it.md')!);
+    fake.files.delete('/ws/backlog/tasks/task-3 - Ship-it.md');
+    fake.files.set('/ws/backlog/milestones/m-1 - x.md', '---\nid: m-1\ntitle: Later\n---\n');
+    fake.files.set('/ws/backlog/config.yml', `${fake.files.get('/ws/backlog/config.yml')}backlog_data_version: "v2.0.2"\n`);
+    fake.fireWatcher('delete', '/real/backlog/tasks/task-3 - Ship-it.md');
+    fake.fireWatcher('create', '/real/backlog/completed/task-3 - Ship-it.md');
+    fake.fireWatcher('create', '/other/ms/m-1 - x.md');
+    fake.fireWatcher('change', '/real/backlog/config.yml');
+    await settle();
+    const { index, config } = projects.projects[0];
+    assert.equal(config.dataV2, true);
+    assert.equal(index.byId.has('TASK-3'), false);
+    assert.equal(index.archived.has('TASK-3'), true);
+    assert.deepEqual(index.milestones.map((m) => m.title), ['v1 Launch', 'Later']);
+  } finally {
+    projects.dispose();
+  }
+  assert.equal(fake.watcherCount(), before, 'every watcher is disposed');
+});
+
 const TASK1 = 'backlog/tasks/task-1 - Set-up-the-build.md';
 
 test('finds projects per workspace folder in detection order and reads them', async () => {

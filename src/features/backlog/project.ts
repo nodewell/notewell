@@ -40,6 +40,11 @@ export interface BacklogProjectsOptions {
   readonly onDidChangeRegistered?: vscode.Event<void>;
   /** Called once per registered entry while none of its candidates holds a `config.yml`. */
   readonly onMissingRegistered?: (entry: string) => void;
+  /**
+   * A folder with its links resolved, undefined when it has none or cannot be resolved. VS Code
+   * reports no changes behind a linked folder, so the folder it leads to is watched as well.
+   */
+  readonly linkTarget?: (folder: vscode.Uri) => Promise<vscode.Uri | undefined>;
 }
 
 /** Paths compare as Windows does: case-insensitive there, exact elsewhere. */
@@ -119,15 +124,19 @@ async function stampOf(uri: vscode.Uri): Promise<string | undefined> {
   }
 }
 
+type FileKind = 'task' | 'milestone' | 'archived' | 'archivedMilestone';
+
 /**
  * Folders read under the Backlog folder and what their `.md` files are (backlog.md 3.1): archived
- * tasks (`archive/tasks/`, and `completed/`: finished ones since 2.0) only for dependencies.
+ * tasks (`archive/tasks/`, and `completed/`: finished ones since 2.0) only for dependencies,
+ * archived milestones only for their titles.
  */
-const TASK_DIRS: ReadonlyMap<string, 'task' | 'milestone' | 'archived'> = new Map([
+const TASK_DIRS: ReadonlyMap<string, FileKind> = new Map<string, FileKind>([
   ['tasks', 'task'],
   ['milestones', 'milestone'],
   ['archive/tasks', 'archived'],
   ['completed', 'archived'],
+  ['archive/milestones', 'archivedMilestone'],
 ]);
 
 /** The key under which the config file's stamp is kept (not a project-relative path). */
@@ -153,11 +162,14 @@ export function projectUri(folder: vscode.Uri, path: string): vscode.Uri {
   return vscode.Uri.joinPath(folder, ...path.split('/'));
 }
 
-/** Project-relative POSIX path of a URI inside the folder, or undefined outside it. */
+/**
+ * Project-relative POSIX path of a URI inside the folder, or undefined outside it. On Windows in
+ * any case: a workspace opened as `C:/work` keeps that drive letter, and file events say `c:`.
+ */
 export function projectPath(folder: vscode.Uri, uri: vscode.Uri): string | undefined {
   if (uri.scheme !== folder.scheme) return undefined;
   const root = folder.path.replace(/\/$/, '');
-  return uri.path.startsWith(`${root}/`) ? uri.path.slice(root.length + 1) : undefined;
+  return pathId(uri).startsWith(`${pathId(folder)}/`) ? uri.path.slice(root.length + 1) : undefined;
 }
 
 function detect(folder: vscode.Uri): Promise<DetectedProject | null> {
@@ -417,7 +429,7 @@ export class BacklogProjects implements vscode.Disposable {
   }
 
   /** The kind of a file this project reads (by its folder, TASK_DIRS); undefined otherwise. */
-  #kindOf(project: ProjectState, path: string): 'task' | 'milestone' | 'archived' | undefined {
+  #kindOf(project: ProjectState, path: string): FileKind | undefined {
     const base = project.detected.directory === '' ? '' : `${project.detected.directory}/`;
     if (!path.startsWith(base) || !/\.md$/i.test(path)) return undefined;
     const rest = path.slice(base.length);
@@ -429,9 +441,15 @@ export class BacklogProjects implements vscode.Disposable {
     if (state.disposed) return;
     if (state.redetect) {
       state.redetect = false;
-      state.pending.clear();
+      const before = state.project;
       await this.#redetect(state);
-      return;
+      // The same project with another config: files that changed with it (a 2.x upgrade rewrites
+      // both at once) are still to be read. Another project was just read in full.
+      if (state.project === null || state.project.tasks !== before?.tasks) {
+        state.pending.clear();
+        return;
+      }
+      if (!state.reload && state.pending.size === 0) return;
     }
     const project = state.project;
     if (project === null) return;
@@ -455,7 +473,7 @@ export class BacklogProjects implements vscode.Disposable {
     if (kind === undefined) return;
     const uri = projectUri(state.folder, path);
     const stamp = await stampOf(uri);
-    const result = await readText(uri, kind !== 'milestone');
+    const result = await readText(uri, kind === 'task' || kind === 'archived');
     if (result === undefined || stamp === undefined) project.stamps.delete(path);
     else project.stamps.set(path, stamp);
     if (kind === 'task' || kind === 'archived') {
@@ -465,7 +483,7 @@ export class BacklogProjects implements vscode.Disposable {
     } else {
       const text = textOf(result);
       if (text === undefined) project.milestones.delete(path);
-      else project.milestones.set(path, readMilestone(path, text));
+      else project.milestones.set(path, readMilestone(path, text, kind === 'archivedMilestone'));
     }
   }
 
@@ -550,6 +568,8 @@ export class BacklogProjects implements vscode.Disposable {
     };
     state.project = project;
     this.#watchProject(state, project);
+    await this.#watchLinkTargets(state, project);
+    if (state.disposed || state.project !== project) return;
     await this.#loadAll(state, project);
     if (state.disposed || state.project !== project) return;
     this.#publish(state, project);
@@ -586,6 +606,35 @@ export class BacklogProjects implements vscode.Disposable {
       folders.onDidCreate(onFolder),
       folders.onDidDelete(onFolder),
     );
+  }
+
+  /**
+   * Watches where the Backlog folder leads when it is a link, and where a folder in it does
+   * (linkTarget). Changes there are read under the paths the workspace shows.
+   */
+  async #watchLinkTargets(state: FolderState, project: ProjectState): Promise<void> {
+    const resolve = this.#options.linkTarget;
+    if (resolve === undefined) return;
+    const { directory, configFile } = project.detected;
+    const base = directory === '' ? '' : `${directory}/`;
+    const dirs = [...TASK_DIRS.keys()];
+    /** `prefix`: the project-relative path that `target` stands for, with its final slash. */
+    const watch = (target: vscode.Uri, pattern: string, prefix: string): void => {
+      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(target, pattern));
+      const onChange = (uri: vscode.Uri): void => {
+        const path = `${prefix}${uri.path.slice(target.path.replace(/\/+$/, '').length + 1)}`;
+        if (path === configFile) this.#schedule(state, (s) => void (s.redetect = true));
+        else if (this.#kindOf(project, path) !== undefined) this.#schedule(state, (s) => s.pending.add(path));
+        else this.#schedule(state, (s) => void (s.reload = true));
+      };
+      project.watchers.push(watcher, watcher.onDidCreate(onChange), watcher.onDidChange(onChange), watcher.onDidDelete(onChange));
+    };
+    const own = backlogFolder({ folder: state.folder, directory });
+    const top = await resolve(own);
+    const inner = await Promise.all(dirs.map(async (dir) => ({ dir, target: await resolve(projectUri(top ?? own, dir)) })));
+    if (state.disposed || state.project !== project) return;
+    if (top !== undefined) watch(top, `{${['config.yml', ...dirs.map((dir) => `${dir}/*.md`)].join(',')}}`, base);
+    for (const { dir, target } of inner) if (target !== undefined) watch(target, '*.md', `${base}${dir}/`);
   }
 
   async #loadAll(state: FolderState, project: ProjectState): Promise<void> {

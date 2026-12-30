@@ -154,6 +154,15 @@ export function sectionText(texts: readonly string[], section: Section | undefin
   return trimBlankLines(texts.slice(section.begin + 1, section.end)).join('\n');
 }
 
+/**
+ * Questions in the block that nobody has answered (Backlog.md 2.x): `### Q<n>` entries without an
+ * `Answered` line. Question and answer texts are quoted (`> `), so they cannot be taken for one.
+ */
+export function openQuestionCount(questions: string | null): number {
+  if (questions === null) return 0;
+  return questions.split(/^(?=### Q\d+[ \t]*$)/m).filter((entry) => /^### Q\d/.test(entry) && !/^Answered \S/m.test(entry)).length;
+}
+
 export function parseChecklist(texts: readonly string[], section: Section | undefined): Checklist | null {
   if (section === undefined) return null;
   const items: CheckItem[] = [];

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { DEFAULT_CONFIG, parseConfig } from '../../../src/features/backlog/config.ts';
-import { buildIndex, compareTaskIds, idKey, indexTasks, milestoneTitle, readTask, tasksWithId, type SourceFile } from '../../../src/features/backlog/task-index.ts';
+import { buildIndex, compareTaskIds, findMilestone, idKey, indexTasks, milestoneTitle, readMilestone, readTask, tasksWithId, type SourceFile } from '../../../src/features/backlog/task-index.ts';
 
 const PROJECT = new URL('../../fixtures/backlog/project/', import.meta.url);
 const VARIANTS = new URL('../../fixtures/backlog/variants/', import.meta.url);
@@ -49,6 +49,23 @@ test('ID order: prefix, then numbers part by part', () => {
   assert.equal(compareTaskIds('task-7', 'TASK-7'), 0);
   assert.equal(idKey(' 7 ', 'proj'), 'PROJ-7');
   assert.equal(idKey('task-1.1', 'task'), 'TASK-1.1');
+  for (const id of ['TASK-007', 'task-7', '07']) assert.equal(idKey(id, 'task'), 'TASK-7', `zero-padded: ${id}`);
+  assert.equal(idKey('task-10.03', 'task'), 'TASK-10.3');
+  assert.equal(idKey('task-0', 'task'), 'TASK-0');
+});
+
+test('milestones resolve as in CLI 2.1.1: IDs, numbers and titles, active before archived; two active ones with a title name none', () => {
+  const read = (path: string, id: string, title: string, archived = false) => readMilestone(path, `---\nid: ${id}\ntitle: ${title}\n---\n`, archived)!;
+  const index = indexTasks([], [
+    read('a.md', 'm-1', 'Old', true), read('b.md', 'm-2', 'New'), read('c.md', 'm-3', 'Release'), read('d.md', 'm-4', 'Release', true),
+    read('e.md', 'm-5', 'Twice'), read('f.md', 'm-6', 'Twice'), read('g.md', 'm-7', 'Twice', true),
+  ], CONFIG);
+  const id = (value: string | null) => findMilestone(index, value)?.id ?? null;
+  for (const value of ['m-1', 'M-1', '1', 'm-01', 'Old']) assert.equal(id(value), 'm-1', value);
+  assert.equal(id('release'), 'm-3', 'the active one of an archived title');
+  assert.equal(id('m-4'), 'm-4');
+  for (const value of ['Twice', 'm-9', '', null]) assert.equal(id(value), null, String(value));
+  assert.deepEqual(index.milestones.map((m) => m.id), ['m-2', 'm-3', 'm-5', 'm-6'], 'archived ones are not offered');
 });
 
 test('500 tasks index in well under a second; one changed file relinks fast', () => {

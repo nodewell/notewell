@@ -35,6 +35,8 @@ export interface Milestone {
   readonly path: string;
   readonly id: string;
   readonly title: string;
+  /** In `archive/milestones/`: named on the tasks that keep it, never offered for a task. */
+  readonly archived: boolean;
 }
 
 export interface TaskIndex {
@@ -48,8 +50,9 @@ export interface TaskIndex {
   readonly children: ReadonlyMap<string, readonly IndexedTask[]>;
   /** Normalized ID -> tasks that list it in `dependencies`, by ID (Blocks). */
   readonly blocks: ReadonlyMap<string, readonly IndexedTask[]>;
-  /** Milestones by ID. */
+  /** Milestones by ID, without archived ones. */
   readonly milestones: readonly Milestone[];
+  readonly archivedMilestones: readonly Milestone[];
   /**
    * Archived tasks (`archive/tasks/`, and `completed/`, finished ones since 2.0) by normalized ID,
    * in path order: not on the board, but a dependency on one in the final status is met, as the
@@ -72,24 +75,25 @@ export function readTask(path: string, text: string): TaskEntry {
 }
 
 /** A milestone file's `id` and `title`; null without frontmatter or id. */
-export function readMilestone(path: string, text: string): Milestone | null {
+export function readMilestone(path: string, text: string, archived = false): Milestone | null {
   const texts = lineTexts(parseLines(text));
   const frontmatter = findFrontmatter(texts);
   if (frontmatter === null) return null;
   const fields = parseFields(texts, frontmatter.openLine + 1, frontmatter.closeLine);
   const id = scalarOf(fields, 'id');
   if (id === undefined || id === '') return null;
-  return { path, id, title: scalarOf(fields, 'title') || id };
+  return { path, id, title: scalarOf(fields, 'title') || id, archived };
 }
 
 /**
  * Lookup key for a task ID: case-insensitive, and a bare number (`7`, `1.2`) gets the
- * configured prefix, so `task-7`, `TASK-7` and `7` are the same task.
+ * configured prefix, so `task-7`, `TASK-7` and `7` are the same task; so is `TASK-007`
+ * (zero-padded IDs), as for the CLI.
  */
 export function idKey(id: string, taskPrefix: string): string {
   const trimmed = id.trim();
   const full = /^\d+(\.\d+)*$/.test(trimmed) ? `${taskPrefix}-${trimmed}` : trimmed;
-  return full.toUpperCase();
+  return full.toUpperCase().replace(/\d+(?:\.\d+)*$/, (numbers) => numbers.replace(/(^|\.)0+(?=\d)/g, '$1'));
 }
 
 const ID_PARTS = /^(.*?)(\d+(?:\.\d+)*)$/;
@@ -185,16 +189,17 @@ export function indexTasks(
 
   // Two milestone files with one ID (a copy, an unfinished rename): the first by path stands for
   // both, so the milestone choices never list one ID twice.
-  const seenMilestones = new Set<string>();
-  const milestoneList = [...milestones]
-    .sort((x, y) => compareTaskIds(x.id, y.id) || (x.path < y.path ? -1 : 1))
-    .filter((m) => {
+  const sorted = [...milestones].sort((x, y) => compareTaskIds(x.id, y.id) || (x.path < y.path ? -1 : 1));
+  const listOf = (fromArchive: boolean): Milestone[] => {
+    const seen = new Set<string>();
+    return sorted.filter((m) => {
       const id = m.id.toLowerCase();
-      if (seenMilestones.has(id)) return false;
-      seenMilestones.add(id);
+      if (m.archived !== fromArchive || seen.has(id)) return false;
+      seen.add(id);
       return true;
     });
-  return { config, tasks, byPath, byId, children, blocks, milestones: milestoneList, unreadable, archived, archivedByPath };
+  };
+  return { config, tasks, byPath, byId, children, blocks, milestones: listOf(false), archivedMilestones: listOf(true), unreadable, archived, archivedByPath };
 }
 
 /** Reads and links all files at once. */
@@ -218,11 +223,30 @@ export function archivedWithId(index: TaskIndex, id: string): readonly IndexedTa
   return index.archived.get(idKey(id, index.config.taskPrefix)) ?? [];
 }
 
-/** Title of a task's `milestone:` value: by milestone ID, then by title; null when not found. */
+/**
+ * The milestone a task's `milestone:` value names, as the CLI 2.1.1 resolves it: an ID (`m-1`,
+ * `1`, `m-01`) or a title, active milestones before archived ones; null when none does or when
+ * several active milestones have that title.
+ */
+export function findMilestone(index: TaskIndex, value: string | null): Milestone | null {
+  const wanted = value?.trim().toLowerCase() ?? '';
+  if (wanted === '') return null;
+  const { milestones, archivedMilestones } = index;
+  const number = (id: string): string | undefined => /^(?:m-)?0*(\d+)$/i.exec(id)?.[1];
+  const byId = (list: readonly Milestone[]): Milestone | undefined =>
+    list.find((m) => m.id.toLowerCase() === wanted) ?? (number(wanted) === undefined ? undefined : list.find((m) => number(m.id) === number(wanted)));
+  const titled = (list: readonly Milestone[]): readonly Milestone[] => list.filter((m) => m.title.trim().toLowerCase() === wanted);
+  const only = (list: readonly Milestone[]): Milestone | undefined => (list.length === 1 ? list[0] : undefined);
+  const active = titled(milestones);
+  if (number(wanted) !== undefined) {
+    const found = byId(milestones) ?? byId(archivedMilestones) ?? only(active);
+    return found ?? (active.length > 1 ? null : only(titled(archivedMilestones)) ?? null);
+  }
+  const found = only(active) ?? byId(milestones);
+  return found ?? (active.length > 1 ? null : only(titled(archivedMilestones)) ?? byId(archivedMilestones) ?? null);
+}
+
+/** Title of a task's `milestone:` value; null when it names no milestone (findMilestone). */
 export function milestoneTitle(index: TaskIndex, milestone: string | null): string | null {
-  if (milestone === null) return null;
-  const wanted = milestone.trim().toLowerCase();
-  const found =
-    index.milestones.find((m) => m.id.toLowerCase() === wanted) ?? index.milestones.find((m) => m.title.toLowerCase() === wanted);
-  return found?.title ?? null;
+  return findMilestone(index, milestone)?.title ?? null;
 }

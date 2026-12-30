@@ -343,6 +343,10 @@ export class BacklogPanels implements vscode.Disposable {
         const move = messages.moveAnyway();
         return (await vscode.window.showWarningMessage(messages.finishUnchecked(status, ac.join(', '), dod.join(', ')), { modal: true }, move)) === move;
       },
+      confirmReassign: async (id, holders, next) => {
+        const change = messages.changeAssignee();
+        return (await vscode.window.showWarningMessage(messages.reassign(id, holders.join(', '), next.join(', ')), { modal: true }, change)) === change;
+      },
       post: (message) => {
         if (!disposed) void panel.webview.postMessage(message);
       },

@@ -372,6 +372,10 @@ export function renderDetail<E extends DomElement<E>>(
     );
     if (canEdit('milestone')) {
       const choices = [{ value: '', text: strings.noMilestone }, ...(edit?.milestones ?? []).map((m) => ({ value: m.id, text: m.title === m.id ? m.id : `${m.title} (${m.id})` }))];
+      // An archived milestone is not a choice; the task that has it shows its title.
+      if (detail.milestone !== null && detail.milestoneTitle !== null && !choices.some((c) => c.value === detail.milestone)) {
+        choices.push({ value: detail.milestone, text: `${detail.milestoneTitle} (${detail.milestone})` });
+      }
       add(strings.fieldMilestone, fieldSelect('milestone', strings.fieldMilestone, detail.milestone ?? '', choices));
     } else if (detail.milestone !== null) {
       add(strings.fieldMilestone, el('span', { className: 'detail-value', text: detail.milestoneTitle ?? detail.milestone, attrs: { title: detail.milestone } }));

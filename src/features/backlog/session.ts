@@ -67,6 +67,8 @@ export interface BacklogPorts {
   readonly dataV2?: () => boolean;
   /** Asks before a task with unchecked items (their numbers) gets the final status, as 2.x does. */
   readonly confirmUnchecked?: (status: string, ac: readonly number[], dod: readonly number[]) => Promise<boolean>;
+  /** Asks before the assignees of an assigned task change, as 2.x does; `next` is empty to remove them. */
+  readonly confirmReassign?: (id: string, holders: readonly string[], next: readonly string[]) => Promise<boolean>;
   readonly post: (message: ExtensionMessage) => void;
   readonly openTask: (path: string) => Promise<void>;
   /** Opens a project-relative path; the panel checks that it stays inside the project. */
@@ -238,6 +240,10 @@ export class BacklogSession {
           this.#fail('invalid');
           return;
         }
+        if (name === 'assignee' && !(await this.#mayReassign(path, values))) {
+          this.render();
+          return;
+        }
         await this.#edit(path, (texts, file, now) => {
           // A repeated item (in any case) is refused rather than merged, as which spelling to keep
           // is a guess; repeats already in the file may stay, so such a list can still be shortened.
@@ -386,6 +392,18 @@ export class BacklogSession {
     const ac = open('ac');
     const dod = open('dod');
     return (ac.length === 0 && dod.length === 0) || (await confirm(status, ac, dod));
+  }
+
+  /** Backlog.md 2.x asks before any change to the assignees of a task that has some. */
+  async #mayReassign(path: string, values: readonly string[]): Promise<boolean> {
+    const confirm = this.#ports.confirmReassign;
+    if (confirm === undefined || this.#ports.dataV2?.() !== true) return true;
+    const current = await this.#ports.readTask(path);
+    if (current === undefined || current === 'encoding') return true;
+    const { fields } = parseText(current.text).file;
+    const holders = listOf(fields, 'assignee');
+    if (holders.length === 0 || (holders.length === values.length && holders.every((holder, i) => holder === values[i]))) return true;
+    return confirm(scalarOf(fields, 'id') ?? '', holders, values);
   }
 
   /**

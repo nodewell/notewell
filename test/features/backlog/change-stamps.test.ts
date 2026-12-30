@@ -10,7 +10,7 @@ import { questionsText } from '../../../src/features/backlog/browser/render-deta
 import { DEFAULT_CONFIG, parseConfig } from '../../../src/features/backlog/config.ts';
 import type { ErrorReason, ExtensionMessage } from '../../../src/features/backlog/messages.ts';
 import { BacklogSession } from '../../../src/features/backlog/session.ts';
-import { parseTaskFile, taskData } from '../../../src/features/backlog/task-file.ts';
+import { openQuestionCount, parseTaskFile, taskData } from '../../../src/features/backlog/task-file.ts';
 import { buildIndex } from '../../../src/features/backlog/task-index.ts';
 import { buildTaskDetail } from '../../../src/features/backlog/view-build.ts';
 import { DEFAULT_STRINGS, type BacklogView } from '../../../src/features/backlog/view.ts';
@@ -25,7 +25,7 @@ const PATH = 'tasks/task.md';
 const cliRewrites = (text: string): string =>
   text.replace(/^created_date: '(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})'$/m, "created_date: '$1T$2:00Z'").replace(/^ {2}- '(https?:[^'\s]*)'$/gm, '  - $1');
 
-function open(text: string, now: Date, options: { v2?: boolean; confirm?: boolean } = {}) {
+function open(text: string, now: Date, options: { v2?: boolean; confirm?: boolean; reassign?: boolean } = {}) {
   const state = { text, errors: [] as ErrorReason[], asked: [] as unknown[][] };
   const session = new BacklogSession({
     view: () => ({ tasks: [], strings: DEFAULT_STRINGS }) as unknown as BacklogView,
@@ -41,6 +41,10 @@ function open(text: string, now: Date, options: { v2?: boolean; confirm?: boolea
     confirmUnchecked: async (...args) => {
       state.asked.push(args);
       return options.confirm ?? false;
+    },
+    confirmReassign: async (...args) => {
+      state.asked.push(args);
+      return options.reassign ?? false;
     },
     post: (message: ExtensionMessage) => {
       if (message.type === 'error') state.errors.push(message.reason);
@@ -145,6 +149,34 @@ test('finishing with unchecked items asks first; refusing changes nothing', asyn
   const other = open(before, NOW);
   await other.send(status('To Do')(before));
   assert.deepEqual(other.state.asked, [], 'only for the final status');
+});
+
+test('changing the assignees of an assigned task asks first, as 2.x does', async () => {
+  const before = read('check.before.md');
+  const no = open(before, NOW);
+  await no.send(list('assignee', '@bob')(before));
+  assert.deepEqual(no.state.asked, [['TASK-1', ['@alice'], ['@bob']]]);
+  assert.equal(no.state.text, before);
+  const yes = open(before, NOW, { reassign: true });
+  await yes.send(list('assignee', '')(before));
+  assert.deepEqual(yes.state.asked, [['TASK-1', ['@alice'], []]]);
+  assert.match(yes.state.text, /^assignee: \[\]$/m);
+  const same = open(before, NOW);
+  await same.send(list('assignee', '@alice')(before));
+  await same.send(list('labels', 'x')(before));
+  const old = open(before, NOW, { v2: false });
+  await old.send(list('assignee', '@bob')(before));
+  assert.deepEqual([same.state.asked, old.state.asked], [[], []]);
+  assert.match(old.state.text, /@bob/);
+});
+
+test('open questions are counted: unanswered ones only, never from quoted text', () => {
+  assert.equal(openQuestionCount(null), 0);
+  const count = (name: string) => openQuestionCount(taskData(parsed(read(name)).texts).questions);
+  assert.equal(count('questions-final.after.md'), 1);
+  assert.equal(count('questions-status.after.md'), 1);
+  assert.equal(count('status.after.md'), 0);
+  assert.equal(openQuestionCount('### Q1\n\nAsked 2026-12-30T02:07:26Z\n\n> ### Q9\n> Answered x'), 1);
 });
 
 test('a change time never goes back, and keys of another shape are left alone', async () => {

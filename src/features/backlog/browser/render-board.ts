@@ -130,13 +130,21 @@ export function renderNotices<E extends DomElement<E>>(doc: DomDocument<E>, view
   ];
 }
 
-/** Badges shared by cards and list rows: labels. */
 /** Appends in slices: spreading 100k+ nodes into one call overflows the stack. */
 export function appendAll<E extends DomElement<E>>(element: E, children: readonly (E | string)[]): E {
   for (let i = 0; i < children.length; i += 1000) element.append(...children.slice(i, i + 1000));
   return element;
 }
 
+/** How many questions wait for an answer (Backlog.md 2.x), on cards and list rows; null for none. */
+export function renderOpenQuestions<E extends DomElement<E>>(doc: DomDocument<E>, task: TaskSummary, strings: ViewStrings): E | null {
+  const count = task.openQuestions ?? 0;
+  if (count === 0) return null;
+  const label = format(strings.openQuestions, count);
+  return createElementFactory(doc)('span', { className: 'open-questions', text: `? ${count}`, attrs: { role: 'img', 'aria-label': label, title: label } });
+}
+
+/** Badges shared by cards and list rows: labels. */
 export function renderLabels<E extends DomElement<E>>(doc: DomDocument<E>, labels: readonly string[]): E {
   const el = createElementFactory(doc);
   return el('span', { className: 'labels' }, ...labels.map((label) => el('span', { className: 'label', text: label, attrs: { dir: 'auto' } })));
@@ -162,6 +170,8 @@ export function renderBoard<E extends DomElement<E>>(doc: DomDocument<E>, view: 
       const badge = priorityBadge(task.priority, s);
       top.append(el('span', { className: badge.className, text: badge.text, attrs: { title: `${s.columnPriority}: ${task.priority}` } }));
     }
+    const questions = renderOpenQuestions(doc, task, s);
+    if (questions !== null) top.append(questions);
     if (task.duplicateId) top.append(el('span', { className: 'duplicate', text: '!', attrs: { 'aria-hidden': 'true' } }));
     // Read-only before anything is tried (backlog.md 4.4): the tooltip says why; the card cannot be moved.
     if (task.readOnly !== null) top.append(el('span', { className: 'card-read-only', text: s.readOnlyLabel, attrs: { title: readOnlyText(task.readOnly, s) } }));

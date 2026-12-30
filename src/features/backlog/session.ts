@@ -10,7 +10,7 @@ import { planMoveInColumn, type Neighbour } from './ordinal-ops.ts';
 import { planAddComment, planSetSection } from './section-ops.ts';
 import { parseChecklist, parseComments, parseTaskFile, sectionText, taskData, type SectionName, type TaskFile } from './task-file.ts';
 import type { BacklogView, TaskDetail } from './view.ts';
-import { changeIsSafe, parseText, textAllowed, valueAllowed, type ChangeTarget, type ParsedText } from './write-guard.ts';
+import { changeIsSafe, textAllowed, valueAllowed, type ChangeTarget, type ParsedText } from './write-guard.ts';
 import { fieldOf, listOf, scalarOf } from './yaml-lite.ts';
 
 export interface TaskText {
@@ -177,10 +177,6 @@ export class BacklogSession {
           this.#fail('invalid');
           return;
         }
-        if (!(await this.#mayFinish(path, status))) {
-          this.render();
-          return;
-        }
         await this.#edit(path, (texts, file, now) => {
           let expected = statusLine;
           if (statusLine === '') {
@@ -193,7 +189,7 @@ export class BacklogSession {
         }, fieldTarget('status', (value) => value?.toLowerCase() === status.toLowerCase()), (file) => ({
           field: 'status',
           history: { from: scalarOf(file.fields, 'status') ?? '', status: this.#ports.statuses().find((s) => s.toLowerCase() === status.toLowerCase()) ?? status },
-        }));
+        }), (file, texts) => this.#mayFinish(file, texts, status));
         return;
       }
       case 'toggleCheck': {
@@ -240,10 +236,6 @@ export class BacklogSession {
           this.#fail('invalid');
           return;
         }
-        if (name === 'assignee' && !(await this.#mayReassign(path, values))) {
-          this.render();
-          return;
-        }
         await this.#edit(path, (texts, file, now) => {
           // A repeated item (in any case) is refused rather than merged, as which spelling to keep
           // is a guess; repeats already in the file may stay, so such a list can still be shortened.
@@ -261,7 +253,7 @@ export class BacklogSession {
             const written = listOf(b.file.fields, name);
             return field?.value.kind === 'list' && written.length === values.length && written.every((v, i) => v === values[i]);
           },
-        }, () => ({ field: name === 'assignee' || name === 'labels' ? name : 'content' }));
+        }, () => ({ field: name === 'assignee' || name === 'labels' ? name : 'content' }), name === 'assignee' ? (file) => this.#mayReassign(file, values) : undefined);
         return;
       }
       case 'setSection': {
@@ -334,6 +326,8 @@ export class BacklogSession {
     target: ChangeTarget,
     /** What Backlog.md 2.x records for the change; nothing for the order in a column. */
     stamp?: (file: TaskFile, texts: readonly string[]) => ChangeStamp,
+    /** What 2.x asks before the change; false leaves the file as it is. */
+    confirm?: (file: TaskFile, texts: readonly string[]) => Promise<boolean>,
   ): Promise<void> {
     const current = await this.#ports.readTask(path);
     if (current === 'encoding') {
@@ -347,18 +341,30 @@ export class BacklogSession {
     const doc = parseLines(current.text);
     const texts = lineTexts(doc);
     const file = parseTaskFile(texts);
-    const now = this.#ports.now();
-    let planned = plan(texts, file, now);
-    if (stamp !== undefined && this.#ports.dataV2?.() === true) {
-      planned = addChangeStamp(texts, file, planned, stamp(file, texts), now);
-      target = { ...target, fields: [...target.fields, ...STAMP_FIELDS] };
-    }
+    const v2 = this.#isV2(file);
+    if (stamp !== undefined && v2) target = { ...target, fields: [...target.fields, ...STAMP_FIELDS] };
+    const build = (): OperationPlan => {
+      const now = this.#ports.now();
+      const change = plan(texts, file, now);
+      return stamp !== undefined && v2 ? addChangeStamp(texts, file, change, stamp(file, texts), now) : change;
+    };
+    let planned = build();
     if (!planned.ok) {
       if (planned.reason === 'stale') this.#stale();
       else this.#fail(planned.reason);
       return;
     }
     if (planned.operations.length === 0) return;
+    // Asked only for a change that can be made; the write then checks that the file still holds
+    // what was read before the question.
+    if (v2 && confirm !== undefined) {
+      if (!(await confirm(file, texts))) {
+        this.render();
+        return;
+      }
+      planned = build();
+      if (!planned.ok) return;
+    }
     // The version is compared with itself here (both come from this read); what protects the
     // change is the plan's expectedLines, checked against this text, and then the write port's
     // check that the file still holds it.
@@ -377,33 +383,32 @@ export class BacklogSession {
   }
 
   /**
-   * Backlog.md 2.x finishes a task with unchecked acceptance criteria or Definition of Done items
-   * only when told so again; the board asks the same. Always true for other changes and projects.
+   * Whether 2.x keeps this task: it has upgraded the project, or has written its records in the
+   * file while the upgrade could not finish (two tasks with one ID) and so left no mark in the config.
    */
-  async #mayFinish(path: string, status: string): Promise<boolean> {
-    const confirm = this.#ports.confirmUnchecked;
+  #isV2(file: TaskFile): boolean {
+    return this.#ports.dataV2?.() === true || STAMP_FIELDS.some((name) => fieldOf(file.fields, name) !== undefined);
+  }
+
+  /**
+   * Backlog.md 2.x finishes a task with unchecked acceptance criteria or Definition of Done items
+   * only when told so again; the board asks the same.
+   */
+  async #mayFinish(file: TaskFile, texts: readonly string[], status: string): Promise<boolean> {
     const final = this.#ports.statuses().at(-1)?.trim().toLowerCase();
-    if (confirm === undefined || this.#ports.dataV2?.() !== true || status.trim().toLowerCase() !== final) return true;
-    const current = await this.#ports.readTask(path);
-    if (current === undefined || current === 'encoding') return true;
-    const { texts, file } = parseText(current.text);
-    if (scalarOf(file.fields, 'status')?.trim().toLowerCase() === final) return true;
+    if (status.trim().toLowerCase() !== final || scalarOf(file.fields, 'status')?.trim().toLowerCase() === final) return true;
     const open = (list: 'ac' | 'dod'): number[] => (parseChecklist(texts, file.sections[list])?.items ?? []).filter((item) => !item.checked).map((item) => item.number);
     const ac = open('ac');
     const dod = open('dod');
-    return (ac.length === 0 && dod.length === 0) || (await confirm(status, ac, dod));
+    if (ac.length === 0 && dod.length === 0) return true;
+    return (await this.#ports.confirmUnchecked?.(status, ac, dod)) ?? true;
   }
 
   /** Backlog.md 2.x asks before any change to the assignees of a task that has some. */
-  async #mayReassign(path: string, values: readonly string[]): Promise<boolean> {
-    const confirm = this.#ports.confirmReassign;
-    if (confirm === undefined || this.#ports.dataV2?.() !== true) return true;
-    const current = await this.#ports.readTask(path);
-    if (current === undefined || current === 'encoding') return true;
-    const { fields } = parseText(current.text).file;
-    const holders = listOf(fields, 'assignee');
-    if (holders.length === 0 || (holders.length === values.length && holders.every((holder, i) => holder === values[i]))) return true;
-    return confirm(scalarOf(fields, 'id') ?? '', holders, values);
+  async #mayReassign(file: TaskFile, values: readonly string[]): Promise<boolean> {
+    const holders = listOf(file.fields, 'assignee');
+    if (holders.length === 0) return true;
+    return (await this.#ports.confirmReassign?.(scalarOf(file.fields, 'id') ?? '', holders, values)) ?? true;
   }
 
   /**

@@ -26,12 +26,13 @@ const cliRewrites = (text: string): string =>
   text.replace(/^created_date: '(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})'$/m, "created_date: '$1T$2:00Z'").replace(/^ {2}- '(https?:[^'\s]*)'$/gm, '  - $1');
 
 function open(text: string, now: Date, options: { v2?: boolean; confirm?: boolean; reassign?: boolean } = {}) {
-  const state = { text, errors: [] as ErrorReason[], asked: [] as unknown[][] };
+  const state = { text, errors: [] as ErrorReason[], asked: [] as unknown[][], whileAsking: null as string | null };
   const session = new BacklogSession({
     view: () => ({ tasks: [], strings: DEFAULT_STRINGS }) as unknown as BacklogView,
     detail: () => null,
     readTask: async () => ({ text: state.text, version: 1 }),
     write: async (_, { before, after, edits }) => {
+      if (state.text !== before) return 'stale';
       assert.equal(applyEdits(parseLines(before), edits as TextEdit[]), after);
       state.text = after;
       return 'written';
@@ -40,6 +41,7 @@ function open(text: string, now: Date, options: { v2?: boolean; confirm?: boolea
     dataV2: () => options.v2 ?? true,
     confirmUnchecked: async (...args) => {
       state.asked.push(args);
+      if (state.whileAsking !== null) state.text = state.whileAsking;
       return options.confirm ?? false;
     },
     confirmReassign: async (...args) => {
@@ -136,6 +138,14 @@ test('a 1.x project: neither key is written, and finishing asks nothing', async 
   assert.deepEqual(state.asked, []);
 });
 
+test('a project whose upgrade could not finish: a task that already has 2.x records is treated as 2.x', async () => {
+  const before = read('label.before.md');
+  const { state, send } = open(before, NOW, { v2: false, confirm: true });
+  await send(status('Done')(before));
+  assert.equal(state.asked.length, 1);
+  assert.equal(source(state.text, 'workflow_history')!.split('\n').filter((l) => l.startsWith('  - at:')).length, 2);
+});
+
 test('finishing with unchecked items asks first; refusing changes nothing', async () => {
   const before = read('check.before.md');
   const no = open(before, NOW, { confirm: false });
@@ -149,6 +159,18 @@ test('finishing with unchecked items asks first; refusing changes nothing', asyn
   const other = open(before, NOW);
   await other.send(status('To Do')(before));
   assert.deepEqual(other.state.asked, [], 'only for the final status');
+});
+
+test('a file changed while the question is open is not overwritten; an out-of-date request asks nothing', async () => {
+  const before = read('check.before.md');
+  const late = open(before, NOW, { confirm: true });
+  late.state.whileAsking = before.replace('title: Set up the build', 'title: Changed meanwhile');
+  await late.send(status('Done')(before));
+  assert.equal(late.state.text, late.state.whileAsking);
+  assert.deepEqual(late.state.errors, ['stale']);
+  const old = open(before, NOW, { confirm: true });
+  await old.send({ type: 'setStatus', path: PATH, status: 'Done', statusLine: 'status: To Do' });
+  assert.deepEqual([old.state.asked, old.state.errors], [[], ['stale']]);
 });
 
 test('changing the assignees of an assigned task asks first, as 2.x does', async () => {

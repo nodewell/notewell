@@ -29,6 +29,7 @@ const HEADINGS: Readonly<Record<SectionName, string>> = {
   notes: 'Implementation Notes',
   comments: 'Comments',
   finalSummary: 'Final Summary',
+  questions: 'Questions & answers',
 };
 
 const MARKERS: Readonly<Record<SectionName, string>> = {
@@ -39,6 +40,7 @@ const MARKERS: Readonly<Record<SectionName, string>> = {
   notes: 'SECTION:NOTES',
   comments: 'COMMENTS',
   finalSummary: 'SECTION:FINAL_SUMMARY',
+  questions: 'SECTION:QUESTIONS',
 };
 
 const EDITABLE: ReadonlySet<string> = new Set<EditableSection>(['description', 'plan', 'notes', 'finalSummary']);
@@ -85,6 +87,9 @@ function createSection(texts: readonly string[], file: TaskFile, name: SectionNa
     const section = file.sections[earlier];
     if (section !== undefined) at = Math.max(at, section.end + 1);
   }
+  // With nothing before them, 2.x puts comments and the final summary after the questions.
+  const questions = file.sections.questions;
+  if (at === file.frontmatter!.closeLine + 1 && questions !== undefined && (name === 'comments' || name === 'finalSummary')) at = questions.end + 1;
   const marker = MARKERS[name];
   const block = ['', `## ${HEADINGS[name]}`, '', `<!-- ${marker}:BEGIN -->`, ...content, `<!-- ${marker}:END -->`];
   const anchor = linesOf(texts, at - 1, at);

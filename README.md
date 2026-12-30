@@ -37,7 +37,7 @@ Each feature follows one original tool and only shows up in workspaces that use 
 
 ## Install
 
-Requires VS Code 1.100 or later. Built and checked against Obsidian 1.14, the Kanban plugin 2.0.51 and Backlog.md 1.57.
+Requires VS Code 1.100 or later. Built and checked against Obsidian 1.14, the Kanban plugin 2.0.51 and Backlog.md 2.1 (projects still on 1.x work too).
 
 - **Marketplace**: search for **Notewell** in the Extensions view, or open the [Marketplace page](https://marketplace.visualstudio.com/items?itemName=nodewell.notewell).
 - **From a .vsix**: download `notewell-<version>.vsix` from [GitHub Releases](https://github.com/nodewell/notewell/releases), then run **Extensions: Install from VSIX...** from the Command Palette and pick that file.
@@ -97,6 +97,7 @@ The list and a task's details together: read everything in one place, and edit f
 - Changes edit only the lines involved and update `updated_date` the way the Backlog.md CLI does, so the CLI and its browser keep reading the same files. Changing a title renames the task file to match, as the CLI does. **Ctrl+Z** in the panel undoes the last change made there. If a task file changed meanwhile, the change is refused and the panel redraws.
 - **Layout**: details open below the board or list (default) or on the right — switch with the toolbar buttons (`notewell.backlog.detailPosition`). Drag the splitter between them, or focus it and use the arrow keys, to resize; double-click resets it.
 - **Projects in other folders**: a Backlog.md folder that isn't at a workspace folder root can be added with **Notewell: Add Backlog Folder…** or **Register as Backlog Folder** on the folder's Explorer menu (stored in `notewell.backlog.projects`).
+- **Backlog.md 2.x projects**: changes also record the change times and workflow history the 2.x CLI keeps, questions and answers on a task are shown (ask and answer them with the CLI), and moving a task with unchecked items to the final status asks first.
 - Creating, archiving or completing tasks, drafts, documents, decisions and statistics stay with the Backlog.md CLI.
 
 Settings: `notewell.backlog.enabled`, `notewell.backlog.saveOnEdit`, `notewell.backlog.detailPosition`, `notewell.backlog.projects`.

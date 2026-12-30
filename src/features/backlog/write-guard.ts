@@ -3,6 +3,7 @@
 // file it was built on. Anything outside what the operation may touch must come out the same,
 // and the touched part must read back as requested; otherwise nothing is written. Pure.
 import { findFences } from '../../core/fences.ts';
+import { STAMP_FIELDS, TIME_LINE } from './change-stamps.ts';
 import type { Frontmatter } from '../../core/frontmatter.ts';
 import { lineTexts, parseLines } from '../../core/lines.ts';
 import { MARKER_NAMES, parseTaskFile, SECTION_ORDER, type SectionName, type TaskFile } from './task-file.ts';
@@ -174,6 +175,15 @@ function sectionSource(parsed: ParsedText, name: SectionName): string | null {
   return JSON.stringify([heading, parsed.texts.slice(section.begin, section.end + 1)]);
 }
 
+/** The history only grows; the change times stay one line each and none is lost. */
+function stampIsSafe(name: (typeof STAMP_FIELDS)[number], before: string | undefined, after: string | undefined): boolean {
+  if (after === undefined) return false;
+  if (name === 'workflow_history') return after.startsWith(`${before ?? 'workflow_history:'}\n`);
+  const keys = (source: string): (string | undefined)[] => source.split('\n').slice(1).map((line) => TIME_LINE.exec(line)?.[1]);
+  const now = keys(after);
+  return now.length > 0 && !now.includes(undefined) && new Set(now).size === now.length && keys(before ?? '').every((key) => now.includes(key));
+}
+
 /**
  * Whether `after` is `before` with only the target's change: same BOM, no new kind of line
  * ending, a sane frontmatter on both sides, every other field and section unchanged, marker
@@ -198,6 +208,9 @@ export function changeIsSafe(before: string, after: string, target: ChangeTarget
   const fieldsB = fieldSources(b);
   for (const name of new Set([...fieldsA.keys(), ...fieldsB.keys()])) {
     if (!allowed.has(name) && fieldsA.get(name) !== fieldsB.get(name)) return false;
+  }
+  for (const name of STAMP_FIELDS) {
+    if (fieldsA.get(name) !== fieldsB.get(name) && !stampIsSafe(name, fieldsA.get(name), fieldsB.get(name))) return false;
   }
   const updated = b.file.fields.filter((field) => field.name === 'updated_date');
   if (updated.length > 1 || (updated.length === 1 && (updated[0].value.kind !== 'scalar' || updated[0].end !== updated[0].line + 1))) return false;

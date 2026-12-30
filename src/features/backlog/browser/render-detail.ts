@@ -57,6 +57,13 @@ export function localDateTime(value: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** Questions as Backlog.md 2.x stores them, with local times and without its promotion marks. */
+export function questionsText(source: string): string {
+  return source
+    .replace(/^(Asked|Answered) (\S+)(?= by |$)/gm, (_, label: string, time: string) => `${label} ${localDateTime(time)}`)
+    .replace(/^((?:Decision|Promoting to): .*?) <!-- promotion: [a-z0-9-]+ -->$/gm, '$1');
+}
+
 export type EditSection = 'description' | 'plan' | 'notes' | 'finalSummary';
 export const EDIT_SECTIONS: readonly EditSection[] = ['description', 'plan', 'notes', 'finalSummary'];
 
@@ -395,6 +402,7 @@ export function renderDetail<E extends DomElement<E>>(
     add(strings.fieldBlocks, nonEmpty(detail.blocks, (l) => values('detail-task-links', l.map(taskRef))));
     list('references', strings.fieldReferences, () => nonEmpty(detail.references, (l) => values('detail-targets', l.map(target))));
     list('documentation', strings.fieldDocumentation, () => nonEmpty(detail.documentation, (l) => values('detail-targets', l.map(target))));
+    add(strings.fieldDecisions, nonEmpty(detail.decisions, (l) => texts('detail-decisions', l)));
     list('modified_files', strings.fieldModifiedFiles, () => nonEmpty(detail.modifiedFiles, (l) => values('detail-targets', l.map(target))));
     return el('dl', { className: 'detail-fields' }, ...rows.flatMap(([label, value]) => [el('dt', { text: label }), el('dd', {}, value)]));
   };
@@ -527,6 +535,7 @@ export function renderDetail<E extends DomElement<E>>(
     if (name === 'ac') return detail.ac === null ? null : section('ac', strings.sectionAcceptanceCriteria, ...checklist('ac', detail.ac));
     if (name === 'dod') return detail.dod === null ? null : section('dod', strings.sectionDefinitionOfDone, ...checklist('dod', detail.dod));
     if (name === 'comments') return comments();
+    if (name === 'questions') return detail.questions === null ? null : section('questions', strings.sectionQuestions, markdown(questionsText(detail.questions)));
     return textSection(name);
   };
 

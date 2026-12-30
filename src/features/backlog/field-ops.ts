@@ -11,11 +11,11 @@ import { isOneLineScalar, namePrefix, planUpdatedDate, refuse, type OperationPla
 import type { TaskFile } from './task-file.ts';
 import { fieldOf, formatScalar, type Field } from './yaml-lite.ts';
 
-/** Key order of the CLI's task serializer (Backlog.md 1.54.0). */
+/** Key order of the CLI's task serializer (Backlog.md 2.1.1; `project` is 1.x only). */
 export const KEY_ORDER: readonly string[] = [
-  'id', 'title', 'status', 'assignee', 'reporter', 'created_date', 'updated_date', 'due_date', 'labels', 'milestone',
-  'dependencies', 'references', 'documentation', 'modified_files', 'parent_task_id', 'subtasks', 'priority', 'type',
-  'project', 'ordinal', 'onStatusChange',
+  'id', 'title', 'status', 'assignee', 'reporter', 'created_date', 'updated_date', 'field_updated_at', 'due_date', 'labels', 'milestone',
+  'dependencies', 'references', 'documentation', 'decisions', 'modified_files', 'parent_task_id', 'subtasks', 'priority', 'type',
+  'project', 'ordinal', 'onStatusChange', 'workflow_history',
 ];
 
 export type ScalarFieldName = 'title' | 'priority' | 'type' | 'milestone' | 'due_date' | 'project' | 'reporter';

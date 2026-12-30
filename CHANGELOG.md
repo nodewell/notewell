@@ -2,6 +2,14 @@
 
 Notable changes in each Notewell release. While the version is below 1.0, a minor version may change behavior.
 
+## 0.10.0 — 2026-12-30
+
+- **Backlog**: follows Backlog.md 2.1. Projects still on 1.x work as before; a project counts as 2.x once the 2.x CLI has upgraded it.
+  - Tasks with questions (`backlog task ask`) can be edited again: they were shown read-only. Their questions and answers appear in the details and in search.
+  - Changes record what the 2.x CLI records: when the status, assignee, labels or content last changed (`field_updated_at`), and status changes and checked items (`workflow_history`).
+  - Moving a task to the final status while acceptance criteria or Definition of Done items are unchecked asks first.
+  - The details show a task's decisions.
+
 ## 0.9.0 — 2026-11-24
 
 - **Backlog**: follows Backlog.md 1.57.

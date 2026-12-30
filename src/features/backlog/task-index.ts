@@ -51,7 +51,7 @@ export interface TaskIndex {
   /** Milestones by ID. */
   readonly milestones: readonly Milestone[];
   /**
-   * Archived tasks (`archive/tasks/`, and `completed/` from before CLI 1.54.0) by normalized ID,
+   * Archived tasks (`archive/tasks/`, and `completed/`, finished ones since 2.0) by normalized ID,
    * in path order: not on the board, but a dependency on one in the final status is met, as the
    * CLI's readiness says (backlog.md 3.1). Read-only: shown in the list's archived filter only.
    */

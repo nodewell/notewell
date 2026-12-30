@@ -59,6 +59,7 @@ export function viewStrings(): ViewStrings {
     fieldBlocks: vscode.l10n.t('Blocks'),
     fieldReferences: vscode.l10n.t('References'),
     fieldDocumentation: vscode.l10n.t('Documentation'),
+    fieldDecisions: vscode.l10n.t('Decisions'),
     fieldModifiedFiles: vscode.l10n.t('Modified files'),
     fieldOther: vscode.l10n.t('Other fields'),
     sectionDescription: vscode.l10n.t('Description'),
@@ -68,6 +69,7 @@ export function viewStrings(): ViewStrings {
     sectionNotes: vscode.l10n.t('Implementation Notes'),
     sectionComments: vscode.l10n.t('Comments'),
     sectionFinalSummary: vscode.l10n.t('Final Summary'),
+    sectionQuestions: vscode.l10n.t('Questions & answers'),
     sectionOther: vscode.l10n.t('Other content'),
     checklistReadOnly: vscode.l10n.t('This list has lines Notewell does not recognize, so it can only be changed as text.'),
     taskNotFound: vscode.l10n.t('not found'),
@@ -131,6 +133,13 @@ export function errorStrings(): Readonly<Record<ErrorReason, string>> {
 }
 
 export const messages = {
+  finishUnchecked: (status: string, ac: string, dod: string) =>
+    [
+      ...(ac === '' ? [] : [vscode.l10n.t('Unchecked acceptance criteria: {0}.', ac)]),
+      ...(dod === '' ? [] : [vscode.l10n.t('Unchecked Definition of Done items: {0}.', dod)]),
+      vscode.l10n.t('Move to "{0}" anyway?', uiMessageArg(status)),
+    ].join(' '),
+  moveAnyway: () => vscode.l10n.t('Move Anyway'),
   disabled: () => vscode.l10n.t('The Notewell Backlog feature is turned off (notewell.backlog.enabled).'),
   noProject: () => vscode.l10n.t('No Backlog.md project was found in this workspace.'),
   pickProject: () => vscode.l10n.t('Choose a Backlog.md project'),

@@ -121,7 +121,7 @@ async function stampOf(uri: vscode.Uri): Promise<string | undefined> {
 
 /**
  * Folders read under the Backlog folder and what their `.md` files are (backlog.md 3.1): archived
- * tasks (`archive/tasks/`, and `completed/` from before CLI 1.54.0) only for dependencies.
+ * tasks (`archive/tasks/`, and `completed/`: finished ones since 2.0) only for dependencies.
  */
 const TASK_DIRS: ReadonlyMap<string, 'task' | 'milestone' | 'archived'> = new Map([
   ['tasks', 'task'],
@@ -185,7 +185,7 @@ interface ProjectState {
   readonly detected: DetectedProject;
   readonly tasks: Map<string, TaskEntry>;
   readonly milestones: Map<string, Milestone | null>;
-  /** Tasks in `archive/tasks/` and `completed/` (before CLI 1.54.0): read for dependencies only, never written. */
+  /** Tasks in `archive/tasks/` and `completed/` (finished ones since 2.0): read for dependencies only, never written. */
   readonly archived: Map<string, TaskEntry>;
   /**
    * `mtime:size` of every file read (and of the config under CONFIG_STAMP), taken before the read:

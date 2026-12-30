@@ -18,6 +18,8 @@ export interface BacklogConfig {
   readonly types: readonly string[];
   /** Priority order (`priorities:`), highest first; the CLI's defaults when missing or empty. */
   readonly priorities: readonly string[];
+  /** Upgraded by Backlog.md 2.x (`backlog_data_version:`): its tasks carry change times and history. */
+  readonly dataV2: boolean;
 }
 
 /** Backlog.md 1.54.0 default task types. */
@@ -34,6 +36,7 @@ export const DEFAULT_CONFIG: BacklogConfig = {
   projectName: null,
   types: DEFAULT_TASK_TYPES,
   priorities: DEFAULT_PRIORITIES,
+  dataV2: false,
 };
 
 export interface ConfigResult {
@@ -103,7 +106,10 @@ export function parseConfig(text: string): ConfigResult {
   // Runs of white space become one space, as `backlog config get priorities` shows them.
   const priorities = cleanList((read('priorities', (f) => stringList(f) ?? (scalar(f) === '' ? [] : undefined)) ?? []).map((p) => p.replace(/\s+/g, ' ')), DEFAULT_PRIORITIES);
 
-  const config: BacklogConfig = { statuses, defaultStatus, taskPrefix, labels, projectName, types, priorities };
+  // `v2.0.2`; 2.0.1 wrote the number 2.
+  const dataV2 = Number(/^v?(\d+)(?:\.\d+\.\d+)?$/.exec(scalar(fieldOf(fields, 'backlog_data_version'))?.trim() ?? '')?.[1] ?? 0) >= 2;
+
+  const config: BacklogConfig = { statuses, defaultStatus, taskPrefix, labels, projectName, types, priorities, dataV2 };
   return bad.length === 0 ? { config } : { config, error: `Unreadable keys: ${bad.join(', ')}`, unreadable: bad };
 }
 

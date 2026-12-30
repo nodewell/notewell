@@ -118,6 +118,31 @@ CLI는 필드를 고칠 때 frontmatter 전체를 다시 쓴다: 고정 키 순�
 
 확인한 CLI 동작: 텍스트는 앞뒤 공백을 지운다(`trim`). 새 구간은 표시 순서상 앞 구간 뒤(없으면 frontmatter 뒤)에 빈 줄·`## 제목`·빈 줄·표시 주석으로 들어가고, 뒤에 빈 줄만 있으면 그 빈 줄을 지운다. 계획·메모·최종 요약을 빈 값으로 주면 구간을 빈 줄 하나와 함께 지운다 (`--final-summary ''`도 `--clear-final-summary`와 같다). 설명을 빈 값(`-d ''`, 공백만)으로 주면 본문은 그대로 두고 `updated_date`만 바꾼다 (Notewell은 빈 설명을 거부한다: CLI는 설명 구간을 지우지 않는다). `--comment-author`가 없으면 `author:` 줄 없이 `created:`(UTC, 따옴표 없음)만 쓰고, 기존 댓글 뒤에는 빈 줄 하나를 두고 붙인다. 단독 `---` 줄이 있는 댓글은 거부한다. 1.54.0부터 메타 줄과 `---`, `---`와 내용 사이에 빈 줄을 넣고, 댓글을 넣을 때 기존 댓글도 이 모양으로 다시 쓴다 (`section-comment-add`의 `@bob` 댓글). Notewell은 기존 댓글을 그대로 두므로 이 쌍은 그 부분만 다르다.
 
+## ops-2.1/ — Backlog.md 2.1.1이 쓴 조작 전후 파일 (5.2)
+
+`project/`의 새 사본을 2.1.1로 업그레이드하고(첫 명령에서 저절로 됨) 준비 명령을 실행한 상태가 `*.before.md`, 표의 명령을 실행한 결과가 `*.after.md`다 (2026-12-30). 2.x는 바뀐 필드의 시각(`field_updated_at`, 밀리초)과 상태·체크 이력(`workflow_history`)도 쓴다. `ordinal`만 바꾸면 둘 다 쓰지 않는다.
+
+| 이름 | 명령 |
+|---|---|
+| 2.1: status | `backlog task edit TASK-2 -s 'In Progress'` |
+| 2.1: status-done | (`--check-ac 2 --check-dod 1` 다음) `backlog task edit TASK-1 -s Done` |
+| 2.1: check | `backlog task edit TASK-1 --check-ac 2` |
+| 2.1: uncheck-dod | (`--check-dod 1` 다음) `backlog task edit TASK-1 --uncheck-dod 1` |
+| 2.1: title | `backlog task edit TASK-1.1 -t 'Parser v2'` |
+| 2.1: priority-add | `backlog task edit TASK-6 --priority high` |
+| 2.1: due-add | (`--priority low` 다음) `backlog task edit TASK-6 --due-date 2026-12-01` |
+| 2.1: assignee | `backlog task edit TASK-6 -a @carol` |
+| 2.1: label | (`-s 'In Progress'` 다음) `backlog task edit TASK-2 --add-label infra` |
+| 2.1: comment | `backlog task edit TASK-6 --comment First` |
+| 2.1: ordinal | (`--check-ac 1` 다음) `backlog task edit TASK-5 --ordinal 1500` |
+| 2.1: decisions | (`decision create`, `--add-decision decision-1` 다음) `backlog task edit TASK-6 --modified-file src/a.ts` |
+| 2.1: questions-final | (`task ask` 둘, `task answer` 다음) `backlog task edit TASK-1 --final-summary Done.` |
+| 2.1: questions-comment | (`task ask TASK-6 'Why?'` 다음, 아래도 같음) `backlog task edit TASK-6 --comment First` |
+| 2.1: questions-status | `backlog task edit TASK-6 -s 'In Progress'` |
+| 2.1: questions-plan | `backlog task edit TASK-6 --plan P` |
+| 2.1: questions-desc | `backlog task edit TASK-6 -d D` |
+| 2.1: questions-summary | `backlog task edit TASK-6 --final-summary F` |
+
 ## cli-checks/ — CLI로 확인한 값 (테스트와 재검증 스크립트가 함께 읽음)
 
 | 파일 | 내용 |

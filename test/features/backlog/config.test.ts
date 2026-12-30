@@ -8,13 +8,13 @@ const CONFIG = readFileSync(new URL('../../fixtures/backlog/project/config.yml',
 
 test('reads the CLI-written config', () => {
   assert.deepEqual(parseConfig(CONFIG), {
-    config: { statuses: ['To Do', 'In Progress', 'Done'], defaultStatus: 'To Do', taskPrefix: 'task', labels: [], projectName: 'demo', types: DEFAULT_TASK_TYPES, priorities: DEFAULT_CONFIG.priorities },
+    config: { statuses: ['To Do', 'In Progress', 'Done'], defaultStatus: 'To Do', taskPrefix: 'task', labels: [], projectName: 'demo', types: DEFAULT_TASK_TYPES, priorities: DEFAULT_CONFIG.priorities, dataV2: false },
   });
 });
 
 test('block lists, CRLF and missing keys', () => {
   assert.deepEqual(parseConfig('statuses:\r\n  - Backlog\r\n  - Doing\r\n  - Shipped\r\nlabels: [a, "b c"]\r\n'), {
-    config: { statuses: ['Backlog', 'Doing', 'Shipped'], defaultStatus: 'Backlog', taskPrefix: 'task', labels: ['a', 'b c'], projectName: null, types: DEFAULT_TASK_TYPES, priorities: DEFAULT_CONFIG.priorities },
+    config: { statuses: ['Backlog', 'Doing', 'Shipped'], defaultStatus: 'Backlog', taskPrefix: 'task', labels: ['a', 'b c'], projectName: null, types: DEFAULT_TASK_TYPES, priorities: DEFAULT_CONFIG.priorities, dataV2: false },
   });
   assert.deepEqual(parseConfig(''), { config: DEFAULT_CONFIG });
 });

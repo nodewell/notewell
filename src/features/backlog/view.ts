@@ -143,11 +143,13 @@ export interface TaskDetail {
   readonly blocks: readonly TaskRef[];
   readonly references: readonly string[];
   readonly documentation: readonly string[];
+  readonly decisions: readonly string[];
   readonly modifiedFiles: readonly string[];
   readonly description: string | null;
   readonly plan: string | null;
   readonly notes: string | null;
   readonly finalSummary: string | null;
+  readonly questions: string | null;
   readonly ac: ChecklistView | null;
   readonly dod: ChecklistView | null;
   readonly comments: readonly CommentView[] | null;
@@ -224,6 +226,7 @@ export const DEFAULT_STRINGS = {
   fieldBlocks: 'Blocks',
   fieldReferences: 'References',
   fieldDocumentation: 'Documentation',
+  fieldDecisions: 'Decisions',
   fieldModifiedFiles: 'Modified files',
   fieldOther: 'Other fields',
   sectionDescription: 'Description',
@@ -233,6 +236,7 @@ export const DEFAULT_STRINGS = {
   sectionNotes: 'Implementation Notes',
   sectionComments: 'Comments',
   sectionFinalSummary: 'Final Summary',
+  sectionQuestions: 'Questions & answers',
   sectionOther: 'Other content',
   checklistReadOnly: 'This list has lines Notewell does not recognize, so it can only be changed as text.',
   taskNotFound: 'not found',

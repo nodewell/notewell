@@ -3,13 +3,14 @@
 import { lineTexts, parseLines, type Line } from '../../core/lines.ts';
 import { applyEdits as applyTextEdits, computePatch, type TextEdit } from '../../core/patch.ts';
 import { validateWebviewMessage, type ErrorReason, type ExtensionMessage } from './messages.ts';
+import { addChangeStamp, STAMP_FIELDS, type ChangeStamp } from './change-stamps.ts';
 import { planSetList, planSetScalar } from './field-ops.ts';
 import { planSetStatus, planToggleCheck, type OperationPlan } from './operations.ts';
 import { planMoveInColumn, type Neighbour } from './ordinal-ops.ts';
 import { planAddComment, planSetSection } from './section-ops.ts';
 import { parseChecklist, parseComments, parseTaskFile, sectionText, taskData, type SectionName, type TaskFile } from './task-file.ts';
 import type { BacklogView, TaskDetail } from './view.ts';
-import { changeIsSafe, textAllowed, valueAllowed, type ChangeTarget, type ParsedText } from './write-guard.ts';
+import { changeIsSafe, parseText, textAllowed, valueAllowed, type ChangeTarget, type ParsedText } from './write-guard.ts';
 import { fieldOf, listOf, scalarOf } from './yaml-lite.ts';
 
 export interface TaskText {
@@ -62,6 +63,10 @@ export interface BacklogPorts {
   readonly statuses: () => readonly string[];
   /** Configured priorities (config.yml); the CLI's defaults when not given. */
   readonly priorities?: () => readonly string[];
+  /** Whether Backlog.md 2.x has upgraded the project: changes are then recorded as it does (5.2). */
+  readonly dataV2?: () => boolean;
+  /** Asks before a task with unchecked items (their numbers) gets the final status, as 2.x does. */
+  readonly confirmUnchecked?: (status: string, ac: readonly number[], dod: readonly number[]) => Promise<boolean>;
   readonly post: (message: ExtensionMessage) => void;
   readonly openTask: (path: string) => Promise<void>;
   /** Opens a project-relative path; the panel checks that it stays inside the project. */
@@ -170,6 +175,10 @@ export class BacklogSession {
           this.#fail('invalid');
           return;
         }
+        if (!(await this.#mayFinish(path, status))) {
+          this.render();
+          return;
+        }
         await this.#edit(path, (texts, file, now) => {
           let expected = statusLine;
           if (statusLine === '') {
@@ -179,7 +188,10 @@ export class BacklogSession {
             expected = texts[field.line];
           }
           return planSetStatus(texts, file, { status, statusLine: expected, statuses: this.#ports.statuses() }, now);
-        }, fieldTarget('status', (value) => value?.toLowerCase() === status.toLowerCase()));
+        }, fieldTarget('status', (value) => value?.toLowerCase() === status.toLowerCase()), (file) => ({
+          field: 'status',
+          history: { from: scalarOf(file.fields, 'status') ?? '', status: this.#ports.statuses().find((s) => s.toLowerCase() === status.toLowerCase()) ?? status },
+        }));
         return;
       }
       case 'toggleCheck': {
@@ -191,11 +203,16 @@ export class BacklogSession {
             const before = parseChecklist(a.texts, a.file.sections[list]);
             const after = parseChecklist(b.texts, b.file.sections[list]);
             if (before === null || after === null || before.readOnly || after.readOnly || before.items.length !== after.items.length) return false;
+            // Lines added to the frontmatter move the whole list; its items stay where they are in it.
+            const moved = b.file.sections[list]!.begin - a.file.sections[list]!.begin;
             return after.items.every((item, i) => {
               const old = before.items[i];
-              return item.line === old.line && item.number === old.number && item.text === old.text && item.checked === (item.line === line ? checked : old.checked);
+              return item.line === old.line + moved && item.number === old.number && item.text === old.text && item.checked === (old.line === line ? checked : old.checked);
             });
           },
+        }, (file, texts) => {
+          const items = parseChecklist(texts, file.sections[list])?.items ?? [];
+          return { field: 'content', history: { list, number: items.findIndex((item) => item.line === line) + 1, checked } };
         });
         return;
       }
@@ -209,6 +226,7 @@ export class BacklogSession {
           path,
           (texts, file, now) => planSetScalar(texts, file, { name, value: value === '' ? null : value, expected: expected ?? null, priorities: this.#ports.priorities?.() }, now),
           fieldTarget(name, (written, present) => (value === '' ? !present : written === value)),
+          () => ({ field: 'content' }),
         );
         return;
       }
@@ -237,7 +255,7 @@ export class BacklogSession {
             const written = listOf(b.file.fields, name);
             return field?.value.kind === 'list' && written.length === values.length && written.every((v, i) => v === values[i]);
           },
-        });
+        }, () => ({ field: name === 'assignee' || name === 'labels' ? name : 'content' }));
         return;
       }
       case 'setSection': {
@@ -251,7 +269,7 @@ export class BacklogSession {
           fields: [],
           sections: [section],
           readsBack: (_, b) => (wanted === '' ? b.file.sections[section] === undefined : sectionText(b.texts, b.file.sections[section]) === wanted),
-        });
+        }, () => ({ field: 'content' }));
         return;
       }
       case 'addComment': {
@@ -275,7 +293,7 @@ export class BacklogSession {
             const added = after[after.length - 1];
             return before.every((c, i) => JSON.stringify(c) === JSON.stringify(after[i])) && added.author === null && added.body === text.trim();
           },
-        });
+        }, () => ({ field: 'content' }));
         return;
       }
       case 'moveInColumn':
@@ -304,7 +322,13 @@ export class BacklogSession {
    * Plans a change on the current text and writes it only when write-guard confirms that the
    * result differs from the file just as `target` allows (backlog.md 5.1).
    */
-  async #edit(path: string, plan: (texts: readonly string[], file: TaskFile, now: Date) => OperationPlan, target: ChangeTarget): Promise<void> {
+  async #edit(
+    path: string,
+    plan: (texts: readonly string[], file: TaskFile, now: Date) => OperationPlan,
+    target: ChangeTarget,
+    /** What Backlog.md 2.x records for the change; nothing for the order in a column. */
+    stamp?: (file: TaskFile, texts: readonly string[]) => ChangeStamp,
+  ): Promise<void> {
     const current = await this.#ports.readTask(path);
     if (current === 'encoding') {
       this.#fail('encoding');
@@ -316,7 +340,13 @@ export class BacklogSession {
     }
     const doc = parseLines(current.text);
     const texts = lineTexts(doc);
-    const planned = plan(texts, parseTaskFile(texts), this.#ports.now());
+    const file = parseTaskFile(texts);
+    const now = this.#ports.now();
+    let planned = plan(texts, file, now);
+    if (stamp !== undefined && this.#ports.dataV2?.() === true) {
+      planned = addChangeStamp(texts, file, planned, stamp(file, texts), now);
+      target = { ...target, fields: [...target.fields, ...STAMP_FIELDS] };
+    }
     if (!planned.ok) {
       if (planned.reason === 'stale') this.#stale();
       else this.#fail(planned.reason);
@@ -338,6 +368,24 @@ export class BacklogSession {
       return;
     }
     await this.#apply({ path, before: current.text, after }, patch.edits, true);
+  }
+
+  /**
+   * Backlog.md 2.x finishes a task with unchecked acceptance criteria or Definition of Done items
+   * only when told so again; the board asks the same. Always true for other changes and projects.
+   */
+  async #mayFinish(path: string, status: string): Promise<boolean> {
+    const confirm = this.#ports.confirmUnchecked;
+    const final = this.#ports.statuses().at(-1)?.trim().toLowerCase();
+    if (confirm === undefined || this.#ports.dataV2?.() !== true || status.trim().toLowerCase() !== final) return true;
+    const current = await this.#ports.readTask(path);
+    if (current === undefined || current === 'encoding') return true;
+    const { texts, file } = parseText(current.text);
+    if (scalarOf(file.fields, 'status')?.trim().toLowerCase() === final) return true;
+    const open = (list: 'ac' | 'dod'): number[] => (parseChecklist(texts, file.sections[list])?.items ?? []).filter((item) => !item.checked).map((item) => item.number);
+    const ac = open('ac');
+    const dod = open('dod');
+    return (ac.length === 0 && dod.length === 0) || (await confirm(status, ac, dod));
   }
 
   /**

@@ -4,10 +4,10 @@ import { findFences } from '../../core/fences.ts';
 import { findFrontmatter, type Frontmatter } from '../../core/frontmatter.ts';
 import { listOf, parseFields, scalarOf, type Field } from './yaml-lite.ts';
 
-export type SectionName = 'description' | 'ac' | 'dod' | 'plan' | 'notes' | 'comments' | 'finalSummary';
+export type SectionName = 'description' | 'ac' | 'dod' | 'plan' | 'notes' | 'comments' | 'finalSummary' | 'questions';
 
 /** Display order (backlog.md 4.4). */
-export const SECTION_ORDER: readonly SectionName[] = ['description', 'ac', 'dod', 'plan', 'notes', 'comments', 'finalSummary'];
+export const SECTION_ORDER: readonly SectionName[] = ['description', 'ac', 'dod', 'plan', 'notes', 'comments', 'finalSummary', 'questions'];
 
 export const MARKER_NAMES: Readonly<Record<string, SectionName>> = {
   'SECTION:DESCRIPTION': 'description',
@@ -17,6 +17,8 @@ export const MARKER_NAMES: Readonly<Record<string, SectionName>> = {
   'SECTION:NOTES': 'notes',
   COMMENTS: 'comments',
   'SECTION:FINAL_SUMMARY': 'finalSummary',
+  // Backlog.md 2.x (`task ask`, `task answer`): shown, never written here.
+  'SECTION:QUESTIONS': 'questions',
 };
 
 const MARKER = /^<!--\s*([A-Z_]+(?::[A-Z_]+)?):(BEGIN|END)\s*-->$/;
@@ -213,10 +215,14 @@ export function parseComments(texts: readonly string[], section: Section | undef
 export const KNOWN_FIELDS: ReadonlyMap<string, 'scalar' | 'list'> = new Map([
   ...['id', 'title', 'status', 'reporter', 'created_date', 'updated_date', 'due_date', 'milestone', 'parent_task_id', 'priority', 'type', 'project', 'ordinal']
     .map((name) => [name, 'scalar'] as const),
-  ...['assignee', 'labels', 'dependencies', 'references', 'documentation', 'modified_files'].map((name) => [name, 'list'] as const),
+  ...['assignee', 'labels', 'dependencies', 'references', 'documentation', 'decisions', 'modified_files'].map((name) => [name, 'list'] as const),
 ]);
 
+/** The CLI's own records of changes (change-stamps.ts), not fields to read in the detail view. */
+const CHANGE_RECORDS: ReadonlySet<string> = new Set(['field_updated_at', 'workflow_history']);
+
 function isOtherField(field: Field): boolean {
+  if (CHANGE_RECORDS.has(field.name)) return false;
   const shape = KNOWN_FIELDS.get(field.name);
   return shape === undefined || field.value.kind === 'unknown' || (shape === 'scalar' && field.value.kind !== 'scalar');
 }
@@ -237,6 +243,8 @@ export interface TaskData {
   readonly dependencies: readonly string[];
   readonly references: readonly string[];
   readonly documentation: readonly string[];
+  /** IDs of the project decisions that govern the task (Backlog.md 2.x). */
+  readonly decisions: readonly string[];
   readonly modifiedFiles: readonly string[];
   readonly ordinal: number | null;
   readonly created: string | null;
@@ -246,6 +254,8 @@ export interface TaskData {
   readonly plan: string | null;
   readonly notes: string | null;
   readonly finalSummary: string | null;
+  /** The questions and answers block as Markdown (Backlog.md 2.x). */
+  readonly questions: string | null;
   readonly ac: Checklist | null;
   readonly dod: Checklist | null;
   /** Parsed comments; null when there is no block, `raw` when it has another shape. */
@@ -279,6 +289,7 @@ export function taskData(texts: readonly string[], file: TaskFile = parseTaskFil
     dependencies: listOf(fields, 'dependencies'),
     references: listOf(fields, 'references'),
     documentation: listOf(fields, 'documentation'),
+    decisions: listOf(fields, 'decisions'),
     modifiedFiles: listOf(fields, 'modified_files'),
     ordinal: ordinal !== null && /^-?\d+(\.\d+)?$/.test(ordinal) ? Number(ordinal) : null,
     created: scalar('created_date'),
@@ -288,6 +299,7 @@ export function taskData(texts: readonly string[], file: TaskFile = parseTaskFil
     plan: sectionText(texts, sections.plan),
     notes: sectionText(texts, sections.notes),
     finalSummary: sectionText(texts, sections.finalSummary),
+    questions: sectionText(texts, sections.questions),
     ac: parseChecklist(texts, sections.ac),
     dod: parseChecklist(texts, sections.dod),
     comments,

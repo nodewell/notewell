@@ -73,3 +73,12 @@ test('types: as the CLI reads them (trimmed, deduplicated, defaults when empty)'
   assert.equal(parseConfig('types:\n  nested: x\n').error, 'Unreadable keys: types');
 });
 
+test('one-line lists: brackets, braces and escapes in quoted names are text', () => {
+  // As CLI 2.1.1 writes them back.
+  const names = ['To Do', 'QA [web]', '{x}', 'a, b', 'A "q" b', 'C:\\', "it's", 'Done'];
+  const read = parseConfig(`statuses: ${JSON.stringify(names)}\nlabels: ['it''s [x]', Won't do, "b"]\n`);
+  assert.equal(read.error, undefined);
+  assert.deepEqual(read.config.statuses, names);
+  assert.deepEqual(read.config.labels, ["it's [x]", "Won't do", 'b']);
+  for (const list of ['[a, {b: c}]', '["a", [b]]', '["a" "b"]', '["a]', '["a\\"]', "['a]"]) assert.equal(parseConfig(`statuses: ${list}\n`).error, 'Unreadable keys: statuses', list);
+});

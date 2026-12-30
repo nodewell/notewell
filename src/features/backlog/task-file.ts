@@ -181,6 +181,21 @@ export function parseChecklist(texts: readonly string[], section: Section | unde
 }
 
 /**
+ * Unchecked items as the CLI counts them before finishing a task: also those without a `#n`,
+ * which make the list read-only here. Named by the number they show, or by their position in the
+ * list, as the CLI does, when some have none.
+ */
+export function uncheckedNumbers(texts: readonly string[], section: Section | undefined): number[] {
+  if (section === undefined) return [];
+  const items = texts.slice(section.begin + 1, section.end).flatMap((text) => {
+    const match = /^- \[([ xX])\] (.*\S.*)$/.exec(text);
+    return match === null ? [] : [{ checked: match[1] !== ' ', number: /^#(\d+)(?:\s|$)/.exec(match[2])?.[1] }];
+  });
+  const numbered = items.every((item) => item.number !== undefined);
+  return items.flatMap((item, i) => (item.checked ? [] : [numbered ? Number(item.number) : i + 1]));
+}
+
+/**
  * Comments as Backlog.md writes them: `author:` / `created:` lines, then the body between
  * two `---` lines. Returns null when the block has another shape (shown as plain text).
  */

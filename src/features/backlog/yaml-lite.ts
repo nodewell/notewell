@@ -179,11 +179,10 @@ function blockScalar(kind: '|' | '>', chomp: string, children: readonly string[]
   return chomp === '-' ? body : `${body}\n`;
 }
 
-/** `["a", 'b', c]` with scalar items only; nested brackets or braces are not read. */
+/** `["a", 'b', c]` with scalar items only; nested lists or maps are not read (a quoted `[` or `{` is text). */
 function parseFlowList(text: string): string[] | undefined {
   if (!text.endsWith(']')) return undefined;
   const inner = text.slice(1, -1);
-  if (/[[\]{}]/.test(inner)) return undefined;
   const values: string[] = [];
   let current = '';
   let quote: string | undefined;
@@ -198,17 +197,14 @@ function parseFlowList(text: string): string[] | undefined {
     const ch = inner[i];
     if (quote !== undefined) {
       current += ch;
-      if (ch === quote) {
-        if (quote === "'" && inner[i + 1] === "'") {
-          current += "'";
-          i++;
-        } else if (!(quote === '"' && inner[i - 1] === '\\')) {
-          quote = undefined;
-        }
-      }
+      // An escape in double quotes, or a doubled single quote: the next character is text too.
+      if (quote === '"' ? ch === '\\' && i + 1 < inner.length : ch === "'" && inner[i + 1] === "'") current += inner[++i];
+      else if (ch === quote) quote = undefined;
       continue;
     }
-    if (ch === "'" || ch === '"') quote = ch;
+    if (/[[\]{}]/.test(ch)) return undefined;
+    // Inside a plain item a quote is text (`Won't do`).
+    if ((ch === "'" || ch === '"') && current.trim() === '') quote = ch;
     if (ch === ',') {
       if (!flush()) return undefined;
       continue;

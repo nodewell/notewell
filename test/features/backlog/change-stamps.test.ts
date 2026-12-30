@@ -250,3 +250,67 @@ test('config: backlog_data_version tells a project 2.x has upgraded', () => {
   for (const line of ['backlog_data_version: "v2.0.2"', 'backlog_data_version: 2', 'backlog_data_version: v3.0.0']) assert.equal(v2(line), true, line);
   for (const line of ['', 'backlog_data_version: "v1.9.0"', 'backlog_data_version: next']) assert.equal(v2(line), false, line);
 });
+
+const block = (heading: string, marker: string, ...lines: string[]): string => `\n## ${heading}\n\n<!-- ${marker}:BEGIN -->\n${lines.join('\n')}\n<!-- ${marker}:END -->\n`;
+const task = (...blocks: string[]): string => `---\nid: TASK-1\ntitle: T\nstatus: To Do\ncreated_date: '2026-12-30T00:00:00Z'\n---\n${blocks.join('')}`;
+const QUESTION = (...lines: string[]): string => block('Questions & answers', 'SECTION:QUESTIONS', '### Q1', '', 'Asked 2026-12-30T00:00:00Z', '', ...lines.map((line) => `> ${line}`));
+const DESCRIPTION = block('Description', 'SECTION:DESCRIPTION', 'd');
+const AC = block('Acceptance Criteria', 'AC', '- [ ] #1 a');
+
+test('a new section goes where CLI 2.1.1 puts it in a task with questions', async () => {
+  const final = block('Final Summary', 'SECTION:FINAL_SUMMARY', 'f');
+  const headings = (text: string): string[] => [...text.matchAll(/^## (\w+)/gm)].map((m) => m[1]);
+  const cases: [string, unknown, string[]][] = [
+    [task(QUESTION('why?')), section('notes', 'n')(), ['Questions', 'Implementation']],
+    [task(DESCRIPTION, QUESTION('why?')), section('notes', 'n')(), ['Description', 'Questions', 'Implementation']],
+    [task(DESCRIPTION, QUESTION('why?')), section('finalSummary', 'f')(), ['Description', 'Questions', 'Final']],
+    [task(DESCRIPTION, QUESTION('why?')), comment(), ['Description', 'Comments', 'Questions']],
+    [task(AC, QUESTION('why?')), section('notes', 'n')(), ['Acceptance', 'Implementation', 'Questions']],
+    [task(final, QUESTION('why?')), comment(), ['Comments', 'Final', 'Questions']],
+  ];
+  for (const [before, message, order] of cases) {
+    const { state, send } = open(before, NOW);
+    await send(message);
+    assert.deepEqual(state.errors, []);
+    assert.deepEqual(headings(state.text), order);
+  }
+});
+
+test('a question that quotes section markers does not stop edits of those sections', async () => {
+  const markers = ['<!-- AC:BEGIN -->', '- [ ] #1 fake', '<!-- AC:END -->', '<!-- SECTION:DESCRIPTION:END -->', '<!-- COMMENTS:BEGIN -->'];
+  const before = task(DESCRIPTION, AC, QUESTION(...markers));
+  const { state, send } = open(before, NOW);
+  await send(check('ac', '- [ ] #1 a', true)(before));
+  await send({ type: 'setSection', path: PATH, section: 'description', text: 'new', expected: 'd' });
+  await send(comment());
+  assert.deepEqual(state.errors, []);
+  assert.match(state.text, /^- \[x\] #1 a$/m);
+  assert.match(state.text, /BEGIN -->\nnew\n<!--/);
+  assert.match(state.text, /^First$/m);
+  assert.ok(state.text.includes(QUESTION(...markers)));
+  // The same marker unquoted, anywhere, still does.
+  const loose = before.replace('> <!-- COMMENTS:BEGIN -->', 'x <!-- AC:BEGIN -->');
+  const second = open(loose, NOW);
+  await second.send(check('ac', '- [ ] #1 a', true)(loose));
+  assert.deepEqual(second.state.errors, ['unsafe']);
+  assert.equal(second.state.text, loose);
+});
+
+test('finishing asks about unchecked items without a number too, as the CLI counts them', async () => {
+  const cases: [string[], number[]][] = [
+    [['- [ ] a', '- [x] b'], [1]],
+    [['- [x] #1 a', '- [ ] b', '- [ ] #3 c'], [2, 3]],
+    [['- [ ] #1\ta'], [1]],
+    [['- [x] #3 a', '- [ ] #5 b'], [5]],
+    [['- [x] a', '* [ ] b', '  - [ ] c', '- [ ] '], []],
+  ];
+  for (const [lines, unchecked] of cases) {
+    for (const marker of ['AC', 'DOD']) {
+      const before = task(block('List', marker, ...lines));
+      const { state, send } = open(before, NOW);
+      await send(status('Done')(before));
+      assert.deepEqual(state.asked, unchecked.length === 0 ? [] : [['Done', marker === 'AC' ? unchecked : [], marker === 'AC' ? [] : unchecked]], lines.join('|'));
+      assert.equal(state.text === before, unchecked.length > 0);
+    }
+  }
+});

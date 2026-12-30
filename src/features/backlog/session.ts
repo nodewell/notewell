@@ -8,7 +8,7 @@ import { planSetList, planSetScalar } from './field-ops.ts';
 import { planSetStatus, planToggleCheck, type OperationPlan } from './operations.ts';
 import { planMoveInColumn, type Neighbour } from './ordinal-ops.ts';
 import { planAddComment, planSetSection } from './section-ops.ts';
-import { parseChecklist, parseComments, parseTaskFile, sectionText, taskData, type SectionName, type TaskFile } from './task-file.ts';
+import { parseChecklist, parseComments, parseTaskFile, sectionText, taskData, uncheckedNumbers, type SectionName, type TaskFile } from './task-file.ts';
 import type { BacklogView, TaskDetail } from './view.ts';
 import { changeIsSafe, textAllowed, valueAllowed, type ChangeTarget, type ParsedText } from './write-guard.ts';
 import { fieldOf, listOf, scalarOf } from './yaml-lite.ts';
@@ -397,9 +397,8 @@ export class BacklogSession {
   async #mayFinish(file: TaskFile, texts: readonly string[], status: string): Promise<boolean> {
     const final = this.#ports.statuses().at(-1)?.trim().toLowerCase();
     if (status.trim().toLowerCase() !== final || scalarOf(file.fields, 'status')?.trim().toLowerCase() === final) return true;
-    const open = (list: 'ac' | 'dod'): number[] => (parseChecklist(texts, file.sections[list])?.items ?? []).filter((item) => !item.checked).map((item) => item.number);
-    const ac = open('ac');
-    const dod = open('dod');
+    const ac = uncheckedNumbers(texts, file.sections.ac);
+    const dod = uncheckedNumbers(texts, file.sections.dod);
     if (ac.length === 0 && dod.length === 0) return true;
     return (await this.#ports.confirmUnchecked?.(status, ac, dod)) ?? true;
   }

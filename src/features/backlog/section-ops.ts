@@ -43,6 +43,13 @@ const MARKERS: Readonly<Record<SectionName, string>> = {
   questions: 'SECTION:QUESTIONS',
 };
 
+/** Sections the CLI 2.1.1 writes after the questions unless the file has one of these. */
+const AFTER_QUESTIONS: Readonly<Partial<Record<SectionName, readonly SectionName[]>>> = {
+  notes: ['ac', 'dod', 'plan', 'comments', 'finalSummary'],
+  comments: ['description', 'ac', 'dod', 'plan', 'notes', 'finalSummary'],
+  finalSummary: ['ac', 'dod', 'plan', 'notes', 'comments'],
+};
+
 const EDITABLE: ReadonlySet<string> = new Set<EditableSection>(['description', 'plan', 'notes', 'finalSummary']);
 const ANY_MARKER = /^<!--\s*[A-Z_]+(?::[A-Z_]+)?:(BEGIN|END)\s*-->$/;
 
@@ -87,9 +94,11 @@ function createSection(texts: readonly string[], file: TaskFile, name: SectionNa
     const section = file.sections[earlier];
     if (section !== undefined) at = Math.max(at, section.end + 1);
   }
-  // With nothing before them, 2.x puts comments and the final summary after the questions.
-  const questions = file.sections.questions;
-  if (at === file.frontmatter!.closeLine + 1 && questions !== undefined && (name === 'comments' || name === 'finalSummary')) at = questions.end + 1;
+  // 2.x puts these after the questions when the file has none of the sections it places them by.
+  // A section that belongs after the new one keeps it before the questions.
+  const { questions } = file.sections;
+  const placedBy = AFTER_QUESTIONS[name];
+  if (questions !== undefined && placedBy !== undefined && placedBy.every((other) => file.sections[other] === undefined)) at = Math.max(at, questions.end + 1);
   const marker = MARKERS[name];
   const block = ['', `## ${HEADINGS[name]}`, '', `<!-- ${marker}:BEGIN -->`, ...content, `<!-- ${marker}:END -->`];
   const anchor = linesOf(texts, at - 1, at);

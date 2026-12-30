@@ -85,6 +85,16 @@ export function markerCounts(text: string): Map<SectionName, { begin: number; en
 }
 
 /**
+ * The text without the quoted lines (`> `) of the questions block. Backlog.md 2.x quotes question
+ * and answer texts, which may name any marker, and does not take those for sections.
+ */
+function withoutQuotedQuestions({ texts, file }: ParsedText): string {
+  const { questions } = file.sections;
+  if (questions === undefined) return texts.join('\n');
+  return texts.filter((text, i) => i <= questions.begin || i >= questions.end || !text.startsWith('>')).join('\n');
+}
+
+/**
  * Whether a body line outside every recognised section and outside code fences is a marker
  * (any case or spacing): a section left half-written, or markers this parser does not pair.
  * Such a file is not written at all.
@@ -217,12 +227,14 @@ export function changeIsSafe(before: string, after: string, target: ChangeTarget
 
   const countsA = markerCounts(before);
   const countsB = markerCounts(after);
+  const targetCounts = markerCounts(target.sections.includes('questions') ? after : withoutQuotedQuestions(b));
   for (const name of SECTION_ORDER) {
     const countA = countsA.get(name) ?? { begin: 0, end: 0 };
     const countB = countsB.get(name) ?? { begin: 0, end: 0 };
     if (target.sections.includes(name)) {
       const present = b.file.sections[name] === undefined ? 0 : 1;
-      if (countB.begin !== present || countB.end !== present) return false;
+      const own = targetCounts.get(name) ?? { begin: 0, end: 0 };
+      if (own.begin !== present || own.end !== present) return false;
     } else if (countA.begin !== countB.begin || countA.end !== countB.end || sectionSource(a, name) !== sectionSource(b, name)) {
       return false;
     }

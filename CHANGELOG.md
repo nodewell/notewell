@@ -17,6 +17,7 @@ Notable changes in each Notewell release. While the version is below 1.0, a mino
 - **Backlog**: matches the CLI in cases where it did not, in 1.x projects too.
   - A task that depends on an ID several task files have is shown as blocked, even when one of them is done.
   - Zero-padded IDs name the same task: `TASK-007` is `TASK-7`.
+  - Status, label, type and priority names with brackets or braces (`QA [web]`), or ending in a backslash, are read from `config.yml`. One such status put the whole board on the default columns and refused status changes.
   - Tasks on an archived milestone show its title, and a milestone written by its number or title is grouped with its ID in the filter.
 
 ## 0.9.0 — 2026-11-24
